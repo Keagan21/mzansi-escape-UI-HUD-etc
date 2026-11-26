@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js'
 import { LEVEL2_HAZARD_CARS } from './level2ObstacleAssets.js'
 import { prepareHazardCarModel } from './modelPrep.js'
+import { createPlayerCar } from './playerCar.js'
 import { disposeObject3D } from './threeDispose.js'
 
 const DRACO_DECODER =
@@ -20,6 +21,7 @@ const templates = new Map()
 const inflight = new Map()
 /** @type {Set<() => void>} */
 const readyListeners = new Set()
+const FALLBACK_HAZARD_CAR_ID = 'procedural'
 
 function notifyReadyListeners() {
   if (templates.size === 0) return
@@ -77,16 +79,45 @@ export function loadLevel2HazardCarTemplate(carId) {
   return promise
 }
 
-/** @returns {Promise<void>} */
-export function preloadAllLevel2HazardCars() {
+function addProceduralFallback() {
+  if (templates.has(FALLBACK_HAZARD_CAR_ID)) return
+
+  const fallback = createPlayerCar()
+  fallback.userData.level2CarId = FALLBACK_HAZARD_CAR_ID
+  templates.set(FALLBACK_HAZARD_CAR_ID, fallback)
+  notifyReadyListeners()
+}
+
+/**
+ * @returns {Promise<void>} Loads desktop models and uses procedural traffic on touch devices.
+ */
+export function preloadLevel2HazardCars() {
+  if (
+    typeof window !== 'undefined' &&
+    window.matchMedia('(pointer: coarse)').matches
+  ) {
+    addProceduralFallback()
+    return Promise.resolve()
+  }
+
   return Promise.all(
     LEVEL2_HAZARD_CARS.map(({ id }) => loadLevel2HazardCarTemplate(id))
-  ).then(() => {})
+  ).then((loaded) => {
+    if (loaded.some(Boolean) || templates.has(FALLBACK_HAZARD_CAR_ID)) return
+
+    addProceduralFallback()
+    console.warn(
+      '[Level2HazardCar] All traffic models failed to load; using procedural fallback'
+    )
+  })
 }
 
 /** @returns {import('three').Object3D[]} */
 export function getLevel2HazardCarTemplates() {
-  return LEVEL2_HAZARD_CARS.map(({ id }) => templates.get(id)).filter(Boolean)
+  const loaded = LEVEL2_HAZARD_CARS.map(({ id }) => templates.get(id)).filter(Boolean)
+  const fallback = templates.get(FALLBACK_HAZARD_CAR_ID)
+  if (fallback) loaded.push(fallback)
+  return loaded
 }
 
 export function isLevel2HazardCarsReady() {
@@ -100,7 +131,7 @@ export function whenLevel2HazardCarsReady(onReady) {
     return
   }
   readyListeners.add(onReady)
-  preloadAllLevel2HazardCars()
+  preloadLevel2HazardCars()
 }
 
 export function disposeLevel2HazardCarCache() {

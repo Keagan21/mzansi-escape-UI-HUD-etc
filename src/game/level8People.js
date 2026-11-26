@@ -1,11 +1,9 @@
-// level8People.js — Township crowd using Level 1 taxis, Level 2 cars, and playable characters.
+// level8People.js — Level 8 street traffic (parked + moving taxis, parked cars) and the
+// animated crowd (see level8Crowd.js).
 
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js'
-import { FBXLoader } from 'three/addons/loaders/FBXLoader.js'
-import { clone as skeletonClone } from 'three/addons/utils/SkeletonUtils.js'
-import { CHARACTERS, KENNEY_RUN_FBX } from './characterAssets.js'
 import { preloadTaxi, whenTaxiReady, getTaxiTemplate } from './level1TaxiCache.js'
 import {
   createLevel2CarInstance,
@@ -13,64 +11,9 @@ import {
 } from './level2CarCache.js'
 import { loadLevel2HazardCarTemplate } from './level2HazardCarCache.js'
 import { cloneObstacleInstance, cloneTaxiInstance } from './modelPrep.js'
-import { pickRunClip } from '../mixamoAnimation.js'
 import { disposeObject3D } from './threeDispose.js'
-
-const ADULT_LINES = [
-  'Hai, that canal is angry today.',
-  'Use the ridge, sisi — the dip is gone.',
-  'Taxi hooting like the storm is late.',
-  'Don’t walk that water, wena.',
-  'Clinic fridge is still running. Sharp.',
-]
-
-const STORM_ADULT_LINES = [
-  'Hai that lightning is sitting on the zinc!',
-  'Get off the street — the storm is eating the lights!',
-  'Hear that thunder? Stay under the stoep!',
-  'Papers flying like the sky is tearing.',
-  'Don’t stand near that fence, sisi!',
-  'The school roof is going to fly, wena!',
-  'Taxi, slow down — nobody can see in this rain!',
-  'Stay off Vilakazi, the water is coming over the curb!',
-]
-
-const STORM_KID_LINES = [
-  'Ma the sky is shouting!',
-  'The papers are racing us!',
-  'Lightning! Close your eyes!',
-  'The thunder is chasing us home!',
-  'Look, the notes are flying off the ground!',
-]
-
-const KID_LINES = [
-  'Race you to the stoep!',
-  'Ma said stay out of the puddles!',
-  'Look, the street is a river!',
-  'Last one home is a soggy sock!',
-]
-
-const PATHS = [
-  { kind: 'adult', char: 'test-skater-m', pts: [[10.6, 100], [10.6, 40], [40, 40]] },
-  { kind: 'adult', char: 'test-skater-f', pts: [[10.6, 88], [10.6, -20], [10.6, -80]] },
-  { kind: 'adult', char: 'test-criminal', pts: [[-10.6, 70], [-10.6, -8], [-36, -8]] },
-  { kind: 'kid', char: 'kid', pts: [[10.6, 92], [10.6, 50], [-10.6, 50], [-10.6, 20]] },
-  { kind: 'kid', char: 'kid', pts: [[-10.6, 8], [-40, 8], [-40, -20]] },
-  { kind: 'adult', char: 'athletic-lady', pts: [[10.6, -48], [10.6, -70], [10.6, -88]] },
-  { kind: 'kid', char: 'kid', pts: [[10.6, -44], [10.6, -52], [28, -52]] },
-  { kind: 'adult', char: 'micheale', pts: [[-10.6, 90], [-10.6, 60], [-10.6, 10]] },
-  { kind: 'adult', char: 'mousy', pts: [[10.6, 30], [10.6, -10], [36, -10]] },
-  { kind: 'adult', char: 'test-skater-m', pts: [[-10.6, -30], [-10.6, -80], [-10.6, -88]] },
-  { kind: 'adult', char: 'test-cyborg-f', pts: [[10.6, 18], [10.6, -24], [-10.6, -38]] },
-]
-
-const STANDING = [
-  { kind: 'adult', char: 'test-skater-f', x: 13.2, z: 100.5, ry: 2.5 },
-  { kind: 'adult', char: 'micheale', x: -13.2, z: 100.5, ry: -2.4 },
-  { kind: 'adult', char: 'athletic-lady', x: 13.2, z: 52.5, ry: 1.15 },
-  { kind: 'adult', char: 'mousy', x: -13.2, z: 11, ry: -1.35 },
-  { kind: 'kid', char: 'kid', x: 13.4, z: 76.5, ry: 2.1 },
-]
+import { createLevel8Crowd } from './level8Crowd.js'
+import { LEVEL8_BUMP_HEIGHT, LEVEL8_BUMP_LENGTH, LEVEL8_SPEED_BUMPS } from './level8City.js'
 
 /** Curb of the 18-wide ridge road (lanes ±4, road edge ±9). */
 const TAXI_SPOTS = [
@@ -103,31 +46,6 @@ const MOVING_TAXIS = [
   { pts: [[12, 40], [50, 40]], speed: 6.1 },
   { pts: [[-12, 70], [-48, 70]], speed: 5.7 },
 ]
-
-const DRACO = 'https://www.gstatic.com/draco/versioned/decoders/1.5.7/'
-
-function makePerson(kind) {
-  const g = new THREE.Group()
-  const kid = kind === 'kid'
-  const bodyH = kid ? 0.85 : 1.25
-  const skin = kid ? 0xe8b895 : 0xc48a62
-  const shirt = kid ? 0xff7043 : [0x1565c0, 0x2e7d32, 0x6a1b9a, 0xc62828][(Math.random() * 4) | 0]
-  const body = new THREE.Mesh(
-    new THREE.CapsuleGeometry(kid ? 0.18 : 0.22, bodyH, 4, 8),
-    new THREE.MeshStandardMaterial({ color: shirt, roughness: 0.8 })
-  )
-  body.position.y = bodyH / 2 + 0.22
-  body.castShadow = true
-  const head = new THREE.Mesh(
-    new THREE.SphereGeometry(kid ? 0.16 : 0.2, 8, 8),
-    new THREE.MeshStandardMaterial({ color: skin, roughness: 0.7 })
-  )
-  head.position.y = bodyH + 0.42
-  g.add(body, head)
-  g.userData.kind = kind
-  g.userData.placeholder = true
-  return g
-}
 
 function makeTaxiFallback() {
   const g = new THREE.Group()
@@ -199,6 +117,105 @@ function swapCar(holder, next) {
   swapChild(holder, fitStreetVehicle(next, { minHeight: 2.05, length: 4.7 }))
 }
 
+// ---------------------------------------------------------------------------
+// Blender drop-ins: public/Level8Assets/vehicles/Taxi*.glb and Car*.glb replace the
+// borrowed Level 1/2 models (see docs/level8-vehicles-blender-guide.md).
+// ---------------------------------------------------------------------------
+
+const VEHICLE_DIR = '/Level8Assets/vehicles'
+export const LEVEL8_TAXI_FILES = ['Taxi.glb', 'Taxi2.glb', 'Taxi3.glb']
+export const LEVEL8_CAR_FILES = ['Car1.glb', 'Car2.glb', 'Car3.glb', 'Car4.glb', 'Car5.glb', 'Car6.glb']
+/** Real-world length in metres; a model far off this (wrong units) is rescaled. */
+const VEHICLE_LENGTH = { taxi: 5.4, car: 4.3 }
+
+function loadCustomVehicles(files) {
+  const loader = new GLTFLoader()
+  const draco = new DRACOLoader()
+  draco.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/')
+  loader.setDRACOLoader(draco)
+  return Promise.all(
+    files.map(
+      (f) =>
+        new Promise((resolve) =>
+          loader.load(`${VEHICLE_DIR}/${f}`, (g) => resolve(g.scene), undefined, () => resolve(null))
+        )
+    )
+  ).then((scenes) => {
+    draco.dispose()
+    return scenes.filter(Boolean)
+  })
+}
+
+/**
+ * Keep the Blender size if it's sensible (modelled in metres), otherwise scale to a
+ * real length. Centre on x/z, sit on the ground, front along +Z (Blender -Y).
+ */
+function prepareCustomVehicle(scene, kind) {
+  scene.updateMatrixWorld(true)
+  const box = new THREE.Box3().setFromObject(scene)
+  const size = box.getSize(new THREE.Vector3())
+  const len = Math.max(size.x, size.z, 0.001)
+  const want = VEHICLE_LENGTH[kind]
+  if (len / want < 0.6 || len / want > 1.6) scene.scale.multiplyScalar(want / len)
+  scene.updateMatrixWorld(true)
+  const b = new THREE.Box3().setFromObject(scene)
+  const c = b.getCenter(new THREE.Vector3())
+  scene.position.x -= c.x
+  scene.position.z -= c.z
+  scene.position.y -= b.min.y
+  scene.traverse((o) => {
+    if (o.isMesh) {
+      o.castShadow = true
+      o.receiveShadow = true
+    }
+    if (o.isCamera || o.isLight) o.visible = false
+  })
+  const holder = new THREE.Group()
+  holder.add(scene)
+  return holder
+}
+
+/** Wheels named "Wheel…" in Blender, with their radius (for rolling speed). */
+function findWheels(root) {
+  const wheels = []
+  root.updateMatrixWorld(true)
+  root.traverse((o) => {
+    if (!/wheel/i.test(o.name) || o.isBone) return
+    // skip children of a wheel that is already listed (hub caps, tyres inside a wheel group)
+    let p = o.parent
+    while (p) {
+      if (wheels.some((w) => w.node === p)) return
+      p = p.parent
+    }
+    const b = new THREE.Box3().setFromObject(o)
+    const r = Math.max(0.15, (b.max.y - b.min.y) / 2)
+    wheels.push({ node: o, r })
+  })
+  return wheels
+}
+
+/** Faded township paint jobs for cars whose Blender material is named "Paint". */
+const CAR_PAINTS = [0xe8e4da, 0x8e1c1c, 0x23466e, 0x6b6f72, 0x2f2f30, 0xc9b27a, 0x3f6b4a, 0xb35a2a, 0x9aa3a8]
+
+/** Give this copy its own paint colour (only materials named "Paint…" change). */
+function repaint(model, i) {
+  const color = CAR_PAINTS[(i * 4 + 1) % CAR_PAINTS.length]
+  const done = new Map()
+  model.traverse((o) => {
+    if (!o.isMesh) return
+    const swap = (mat) => {
+      if (!/paint/i.test(mat.name)) return mat
+      if (!done.has(mat)) {
+        const m = mat.clone()
+        m.color.setHex(color)
+        done.set(mat, m)
+      }
+      return done.get(mat)
+    }
+    o.material = Array.isArray(o.material) ? o.material.map(swap) : swap(o.material)
+  })
+}
+
 function addVehicleCollider(addCollider, x, z, ry, kind = 'car') {
   if (!addCollider) return
   const alongZ = Math.abs(Math.cos(ry)) >= Math.abs(Math.sin(ry))
@@ -214,94 +231,22 @@ function addVehicleCollider(addCollider, x, z, ry, kind = 'car') {
   })
 }
 
-function applySkin(root, skinUrl, textureLoader) {
-  return new Promise((resolve) => {
-    if (!skinUrl) {
-      resolve()
-      return
-    }
-    textureLoader.load(
-      skinUrl,
-      (tex) => {
-        tex.colorSpace = THREE.SRGBColorSpace
-        root.traverse((o) => {
-          if (!o.isMesh || !o.material) return
-          const mats = Array.isArray(o.material) ? o.material : [o.material]
-          for (const m of mats) {
-            m.map = tex
-            m.needsUpdate = true
-          }
-        })
-        resolve()
-      },
-      undefined,
-      () => resolve()
-    )
-  })
-}
-
-function fitCharacter(root, targetH = 1.7) {
-  const extras = []
-  root.traverse((o) => {
-    if (o.isCamera || o.isLight) extras.push(o)
-    if (o.isMesh) {
-      o.castShadow = true
-      o.receiveShadow = true
-      o.frustumCulled = false
-    }
-  })
-  for (const extra of extras) extra.parent?.remove(extra)
-  root.updateMatrixWorld(true)
-  const box = new THREE.Box3().setFromObject(root)
-  const size = box.getSize(new THREE.Vector3())
-  const h = Math.max(size.y, 0.001)
-  root.scale.setScalar(targetH / h)
-  root.updateMatrixWorld(true)
-  const b2 = new THREE.Box3().setFromObject(root)
-  root.position.set(0, -b2.min.y, 0)
-  root.rotation.set(0, 0, 0)
-  return root
-}
 
 /**
  * @param {THREE.Object3D} parent
- * @param {{ addCollider?: (c: { x: number, z: number, hw: number, hd: number, h: number, active: boolean }) => void }} [opts]
+ * @param {{
+ *   addCollider?: (c: { x: number, z: number, hw: number, hd: number, h: number, active: boolean }) => void
+ *   mobileMode?: boolean
+ * }} [opts]
  */
 export function createLevel8People(parent, opts = {}) {
   const addCollider = opts.addCollider
+  const mobileMode = opts.mobileMode === true
   const group = new THREE.Group()
   group.name = 'level8-people'
   parent.add(group)
 
-  const textureLoader = new THREE.TextureLoader()
-  const gltfLoader = new GLTFLoader()
-  const draco = new DRACOLoader()
-  draco.setDecoderPath(DRACO)
-  gltfLoader.setDRACOLoader(draco)
-  const fbxLoader = new FBXLoader()
-
-  /** @type {Map<string, { model: THREE.Object3D, clip: import('three').AnimationClip | null }>} */
-  const charTemplates = new Map()
-  const mixers = []
-
-  const walkers = PATHS.map((path, i) => {
-    const holder = new THREE.Group()
-    holder.add(makePerson(path.kind))
-    const pts = path.pts.map(([x, z]) => new THREE.Vector3(x, 0, z))
-    holder.position.copy(pts[0])
-    group.add(holder)
-    return {
-      mesh: holder,
-      kind: path.kind,
-      char: path.char,
-      pts,
-      seg: 0,
-      t: Math.random(),
-      speed: path.kind === 'kid' ? 3.4 : 2.15,
-      barkAt: 4 + Math.random() * 8 + i,
-      mixer: null,
-    }
-  })
+  const crowd = createLevel8Crowd(group, { mobileMode })
 
   const taxis = TAXI_SPOTS.map((spot) => {
     const holder = new THREE.Group()
@@ -323,115 +268,83 @@ export function createLevel8People(parent, opts = {}) {
     return { mesh: holder, id: spot.id, source: spot.source }
   })
 
-  const standing = STANDING.map((spot) => {
-    const holder = new THREE.Group()
-    holder.add(makePerson(spot.kind))
-    holder.position.set(spot.x, 0, spot.z)
-    holder.rotation.y = spot.ry
-    group.add(holder)
-    return { mesh: holder, kind: spot.kind, char: spot.char, barkAt: 5 + Math.random() * 9 }
-  })
-
   const moving = MOVING_TAXIS.map((path) => {
     const holder = new THREE.Group()
     holder.add(makeTaxiFallback())
     const pts = path.pts.map(([x, z]) => new THREE.Vector3(x, 0, z))
     holder.position.copy(pts[0])
     group.add(holder)
-    return { mesh: holder, pts, seg: 0, t: Math.random(), speed: path.speed, honkAt: 8 + Math.random() * 10 }
+    holder.rotation.order = 'YXZ' // so the bump pitch tilts the nose, whatever the heading
+    return { mesh: holder, pts, seg: 0, t: Math.random(), speed: path.speed, base: path.speed, honkAt: 8 + Math.random() * 10 }
   })
 
   let cancelled = false
 
-  const loadClip = (url) =>
-    new Promise((resolve) => {
-      const done = (anims) => resolve(pickRunClip(anims) ?? anims[0] ?? null)
-      if (/\.fbx$/i.test(url)) {
-        fbxLoader.load(url, (g) => done(g.animations || []), undefined, () => resolve(null))
-      } else {
-        gltfLoader.load(url, (gltf) => done(gltf.animations || []), undefined, () => resolve(null))
-      }
-    })
-
-  const loadCharacter = (id) => {
-    if (charTemplates.has(id)) return Promise.resolve(charTemplates.get(id))
-    const def = CHARACTERS.find((c) => c.id === id)
-    if (!def) return Promise.resolve(null)
-    const format = def.format ?? 'gltf'
-    return new Promise((resolve) => {
-      const finish = async (root, anims) => {
-        const model = fitCharacter(root, id === 'kid' ? 1.25 : 1.7)
-        await applySkin(model, def.skinUrl, textureLoader)
-        const clip = pickRunClip(anims) ?? anims[0] ?? (await loadClip(def.runAnimUrl ?? KENNEY_RUN_FBX))
-        const packed = { model, clip }
-        charTemplates.set(id, packed)
-        resolve(packed)
-      }
-      if (format === 'fbx') {
-        fbxLoader.load(
-          def.url,
-          (group) => void finish(group, group.animations || []),
-          undefined,
-          () => resolve(null)
-        )
-      } else {
-        gltfLoader.load(
-          def.url,
-          (gltf) => void finish(gltf.scene, gltf.animations || []),
-          undefined,
-          () => resolve(null)
-        )
-      }
+  // Taxis: your Blender Taxi*.glb if present (mixed across the street), else the Level 1 taxi.
+  const useLevel1Taxi = () => {
+    void preloadTaxi()
+    whenTaxiReady(() => {
+      if (cancelled) return
+      const template = getTaxiTemplate()
+      if (!template) return
+      for (const taxi of taxis) swapTaxi(taxi.mesh, cloneTaxiInstance(template))
+      for (const taxi of moving) swapTaxi(taxi.mesh, cloneTaxiInstance(template))
     })
   }
-
-  const dressWalkers = async () => {
-    for (const w of walkers) {
-      if (cancelled) return
-      const packed = await loadCharacter(w.char)
-      if (!packed || cancelled) continue
-      const clone = skeletonClone(packed.model)
-      swapChild(w.mesh, clone)
-      if (packed.clip) {
-        const mixer = new THREE.AnimationMixer(clone)
-        const action = mixer.clipAction(packed.clip)
-        action.play()
-        w.mixer = mixer
-        mixers.push(mixer)
-      }
-    }
-    for (const s of standing) {
-      if (cancelled) return
-      const packed = await loadCharacter(s.char)
-      if (!packed || cancelled) continue
-      swapChild(s.mesh, skeletonClone(packed.model))
-    }
-  }
-
-  void dressWalkers()
-  void preloadTaxi()
-  whenTaxiReady(() => {
+  void loadCustomVehicles(LEVEL8_TAXI_FILES).then((scenes) => {
     if (cancelled) return
-    const template = getTaxiTemplate()
-    if (!template) return
-    for (const taxi of taxis) swapTaxi(taxi.mesh, cloneTaxiInstance(template))
-    for (const taxi of moving) swapTaxi(taxi.mesh, cloneTaxiInstance(template))
+    if (!scenes.length) {
+      useLevel1Taxi()
+      return
+    }
+    const templates = scenes.map((s) => prepareCustomVehicle(s, 'taxi'))
+    ;[...taxis, ...moving].forEach((taxi, i) => {
+      const model = templates[i % templates.length].clone(true)
+      swapChild(taxi.mesh, model)
+      taxi.wheels = findWheels(model)
+    })
   })
 
-  for (const car of parked) {
-    if (car.id && car.source === 'hazard') {
-      void loadLevel2HazardCarTemplate(car.id).then((template) => {
-        if (cancelled || !template) return
-        swapCar(car.mesh, cloneObstacleInstance(template))
-      })
-      continue
-    }
-    void loadLevel2CarTemplate(car.id).then(() => {
-      if (cancelled) return
-      const inst = createLevel2CarInstance(car.id)
-      if (inst) swapCar(car.mesh, inst)
+  // Parked cars: your Blender Car*.glb if present, else the Level 2 cars.
+  const useLevel2Cars = () => {
+    if (mobileMode) {
+    void loadLevel2CarTemplate('polo').then((template) => {
+      if (cancelled || !template) return
+      for (const car of parked) {
+        const instance = createLevel2CarInstance('polo')
+        if (instance) swapCar(car.mesh, instance)
+      }
     })
+  } else {
+    for (const car of parked) {
+      if (car.id && car.source === 'hazard') {
+        void loadLevel2HazardCarTemplate(car.id).then((template) => {
+          if (cancelled || !template) return
+          swapCar(car.mesh, cloneObstacleInstance(template))
+        })
+        continue
+      }
+      void loadLevel2CarTemplate(car.id).then(() => {
+        if (cancelled) return
+        const inst = createLevel2CarInstance(car.id)
+        if (inst) swapCar(car.mesh, inst)
+      })
+    }
   }
+  }
+  void loadCustomVehicles(LEVEL8_CAR_FILES).then((scenes) => {
+    if (cancelled) return
+    if (!scenes.length) {
+      useLevel2Cars()
+      return
+    }
+    const templates = scenes.map((s) => prepareCustomVehicle(s, 'car'))
+    parked.forEach((car, i) => {
+      const model = templates[i % templates.length].clone(true)
+      repaint(model, i)
+      swapChild(car.mesh, model)
+    })
+  })
 
   const stepPath = (item, dt) => {
     const a = item.pts[item.seg]
@@ -449,47 +362,68 @@ export function createLevel8People(parent, opts = {}) {
     item.mesh.rotation.y = Math.atan2(dx, dz)
   }
 
+  /** Signed distance to the nearest speed bump on this taxi's road (negative = crossing it). */
+  const bumpAhead = (item) => {
+    const a = item.pts[item.seg]
+    const b = item.pts[(item.seg + 1) % item.pts.length]
+    const len = Math.max(0.001, Math.hypot(b.x - a.x, b.z - a.z))
+    const dx = (b.x - a.x) / len
+    const dz = (b.z - a.z) / len
+    const px = item.mesh.position.x
+    const pz = item.mesh.position.z
+    let best = Infinity
+    for (const bump of LEVEL8_SPEED_BUMPS) {
+      let ahead = Infinity
+      if (bump.axis === 'z' && Math.abs(dz) > 0.7 && Math.abs(px - bump.x) < bump.w / 2) {
+        ahead = (bump.z - pz) * Math.sign(dz)
+      } else if (bump.axis === 'x' && Math.abs(dx) > 0.7 && Math.abs(pz - bump.z) < bump.w / 2) {
+        ahead = (bump.x - px) * Math.sign(dx)
+      }
+      if (ahead > -LEVEL8_BUMP_LENGTH / 2 && ahead < best) best = ahead
+    }
+    return best
+  }
+
+  /** Brake for bumps, crawl over them (rocking the body), then pull away. */
+  const driveOverBumps = (item, dt) => {
+    const ahead = bumpAhead(item)
+    const crawl = 2.2
+    let target = item.base
+    if (ahead < 16) target = crawl + (item.base - crawl) * Math.min(1, Math.max(0, (ahead - 2) / 14))
+    item.speed += (target - item.speed) * Math.min(1, dt * (target < item.speed ? 3 : 1.4))
+    if (Math.abs(ahead) < LEVEL8_BUMP_LENGTH / 2) {
+      const k = Math.cos((Math.PI * ahead) / LEVEL8_BUMP_LENGTH)
+      item.mesh.position.y = LEVEL8_BUMP_HEIGHT * k * k
+      item.mesh.rotation.x = -Math.sin((2 * Math.PI * ahead) / LEVEL8_BUMP_LENGTH) * 0.05
+    } else {
+      item.mesh.position.y = 0
+      item.mesh.rotation.x = 0
+    }
+  }
+
   return {
     group,
-    walkers,
     taxis,
-    /** @param {number} dt */
-    update(dt) {
-      for (const mixer of mixers) mixer.update(dt)
-      for (const w of walkers) {
-        stepPath(w, dt)
-        w.barkAt -= dt
-      }
-      for (const s of standing) s.barkAt -= dt
+    /**
+     * @param {number} dt
+     * @param {number} [px] player x — crowd animation level-of-detail
+     * @param {number} [pz]
+     */
+    update(dt, px, pz) {
+      crowd.update(dt, px, pz)
       for (const taxi of moving) {
         stepPath(taxi, dt)
+        driveOverBumps(taxi, dt)
+        if (taxi.wheels) for (const w of taxi.wheels) w.node.rotation.x += (taxi.speed * dt) / w.r
         taxi.honkAt -= dt
       }
       for (const taxi of taxis) taxi.honkAt -= dt
     },
-    pollBark(px, pz, storm = false) {
-      for (const w of [...walkers, ...standing]) {
-        if (w.barkAt > 0) continue
-        const d = Math.hypot(w.mesh.position.x - px, w.mesh.position.z - pz)
-        w.barkAt = storm ? 4 + Math.random() * 6 : 7 + Math.random() * 10
-        if (d > 16) continue
-        const lines =
-          w.kind === 'kid'
-            ? storm
-              ? STORM_KID_LINES
-              : KID_LINES
-            : storm
-              ? STORM_ADULT_LINES
-              : ADULT_LINES
-        return {
-          kind: w.kind,
-          text: lines[(Math.random() * lines.length) | 0],
-          x: w.mesh.position.x,
-          z: w.mesh.position.z,
-        }
-      }
-      return null
-    },
+    pollBark: (px, pz, storm = false) => crowd.pollBark(px, pz, storm),
+    /** Someone within talking distance? */
+    canTalk: (px, pz) => crowd.canTalk(px, pz),
+    /** Talk to the nearest person (E). Returns { text } or null. */
+    talk: (px, pz) => crowd.talk(px, pz),
     hitMovingTaxi(px, pz, radius = 2.4) {
       for (const taxi of moving) {
         const d = Math.hypot(taxi.mesh.position.x - px, taxi.mesh.position.z - pz)
@@ -507,18 +441,15 @@ export function createLevel8People(parent, opts = {}) {
       }
       return null
     },
-    nearestDistance(px, pz) {
-      let best = 99
-      for (const w of [...walkers, ...standing]) {
-        best = Math.min(best, Math.hypot(w.mesh.position.x - px, w.mesh.position.z - pz))
-      }
-      return best
-    },
+    nearestDistance: (px, pz) => crowd.nearestDistance(px, pz),
+    /** Dev aid: crowd load state. */
+    crowdStats: () => crowd.stats(),
     setVisible(on) {
       group.visible = on
     },
     dispose() {
       cancelled = true
+      crowd.dispose()
       parent.remove(group)
       disposeObject3D(group)
     },

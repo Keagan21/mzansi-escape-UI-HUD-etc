@@ -173,18 +173,14 @@ export function StartMenu({
               <h1
                 className="start-menu__logo"
                 id="game-title-heading"
-                aria-label="Mzansi Escape"
+                aria-label="RZA"
               >
                 <span className="start-menu__logo-line-wrap" aria-hidden="true">
                   <span className="start-menu__logo-text start-menu__logo-metallic-border">
-                    MZANSI
-                    <br />
-                    ESCAPE
+                    RZA
                   </span>
                   <span className="start-menu__logo-text start-menu__logo-flag-fill">
-                    MZANSI
-                    <br />
-                    ESCAPE
+                    RZA
                   </span>
                 </span>
               </h1>
@@ -458,8 +454,8 @@ export function StartMenu({
                   <kbd className="start-menu__kbd">D</kbd> or arrows: lanes
                 </li>
                 <li>
-                  <kbd className="start-menu__kbd">Space</kbd> jump, swipe down
-                  to roll (touch)
+                  <kbd className="start-menu__kbd">Space</kbd> jump,{' '}
+                  <kbd className="start-menu__kbd">X</kbd> or swipe down to roll
                 </li>
                 <li>
                   <kbd className="start-menu__kbd">R</kbd> restart after a hit
@@ -607,6 +603,7 @@ export function StartMenu({
                       format={c.format ?? 'gltf'}
                       skinUrl={c.skinUrl}
                       runAnimUrl={c.runAnimUrl ?? KENNEY_RUN_FBX}
+                      retarget={c.retarget}
                     />,
                     onSelectCharacter,
                     !characterUnlocked(c.id)
@@ -686,6 +683,7 @@ export function StartMenu({
                         format={c.format ?? 'gltf'}
                         skinUrl={c.skinUrl}
                         runAnimUrl={c.runAnimUrl ?? KENNEY_RUN_FBX}
+                      retarget={c.retarget}
                       />
                     )
                 )}

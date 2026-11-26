@@ -12,7 +12,7 @@ import { LOW_SPEC_RENDERING } from './gameConstants.js'
 
 /** @type {BillboardAd[]} */
 export const LEVEL1_BILLBOARD_ADS = [
-  { text: 'MZANSI ESCAPE', sub: 'Survive the Streets', bg: '#0d2840', fg: '#ffb84d' },
+  { text: 'RZA', sub: 'Survive the Streets', bg: '#0d2840', fg: '#ffb84d' },
   { text: 'SPAZA SHOP', sub: 'Open Late. Cold Drinks.', bg: '#1b5e20', fg: '#fff8e1' },
   { text: 'WATCH THE GAP', sub: 'Taxis Don\'t Wait', bg: '#1b1b1b', fg: '#ffcc33' },
   { text: 'REA VAYA', sub: 'Ride Safe. Ride Smart.', bg: '#c62828', fg: '#ffffff' },
@@ -27,12 +27,12 @@ export const LEVEL2_BILLBOARD_ADS = [
   { text: 'DRIVE ALERT', sub: 'Joburg Roads', bg: '#1a237e', fg: '#fff59d' },
   { text: 'INDUSTRIAL PARK', sub: 'Next Exit', bg: '#37474f', fg: '#80deea' },
   { text: 'AUTO STOP', sub: 'Fuel The Journey', bg: '#0d47a1', fg: '#ffffff' },
-  { text: 'MZANSI ESCAPE', sub: 'Dodge. Don\'t Crash.', bg: '#0d2840', fg: '#ffb84d' },
+  { text: 'RZA', sub: 'Dodge. Don\'t Crash.', bg: '#0d2840', fg: '#ffb84d' },
 ]
 
 /** @type {BillboardAd[]} */
 export const LEVEL3_BILLBOARD_ADS = [
-  { text: 'MZANSI ESCAPE', sub: 'Survive the City', bg: '#0d2840', fg: '#ffb84d' },
+  { text: 'RZA', sub: 'Survive the City', bg: '#0d2840', fg: '#ffb84d' },
   { text: 'REA VAYA', sub: 'Ride Safe. Ride Smart.', bg: '#c62828', fg: '#ffffff' },
   { text: 'STAY ALERT', sub: 'Amaphara Watch', bg: '#1b1b1b', fg: '#ff4d4d' },
   { text: 'GAUTRAIN', sub: 'Skip The Street', bg: '#003b73', fg: '#f2b134' },
@@ -63,7 +63,7 @@ export const LEVEL5_BILLBOARD_ADS = [
   { text: 'POWER UP', sub: 'Find Batteries', bg: '#311b92', fg: '#ea80fc' },
   { text: 'CURFEW', sub: 'Looters After Dark', bg: '#3e2723', fg: '#ffccbc' },
   { text: 'SUBSTATION', sub: 'Restore The Grid', bg: '#01579b', fg: '#80d8ff' },
-  { text: 'MZANSI ESCAPE', sub: 'Lights Out', bg: '#0d2840', fg: '#ffb84d' },
+  { text: 'RZA', sub: 'Lights Out', bg: '#0d2840', fg: '#ffb84d' },
 ]
 
 /** @type {BillboardAd[]} */
@@ -74,7 +74,7 @@ export const LEVEL8_BILLBOARD_ADS = [
   { text: '112', sub: 'Free Emergency Call', bg: '#1b5e20', fg: '#c8e6c9' },
   { text: 'SPAZA SHOP', sub: 'Bread · Airtime · Hope', bg: '#e65100', fg: '#fff8e1' },
   { text: 'SOWETO CLINIC', sub: 'Fridge Still On', bg: '#b71c1c', fg: '#ffffff' },
-  { text: 'MZANSI ESCAPE', sub: 'Homecoming', bg: '#0d2840', fg: '#ffb84d' },
+  { text: 'RZA', sub: 'Homecoming', bg: '#0d2840', fg: '#ffb84d' },
 ]
 
 /** @type {BillboardAd[]} */

@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">RZA</string>
+    <string name="title_activity_main">RZA</string>
+    <string name="package_name">com.mzansiescape.game</string>
+    <string name="custom_url_scheme">com.mzansiescape.game</string>
+</resources>

@@ -16,6 +16,9 @@ import {
   retargetClipToRoot,
   stripHipRootMotion,
   canonicalBoneKey,
+  getClipSourceRoot,
+  retargetClipWorldSpace,
+  setClipSourceRoot,
 } from '../mixamoAnimation.js'
 import {
   CHARACTERS,
@@ -63,6 +66,7 @@ import {
   createCoinMeshes,
   createCokeCollectibleMeshes,
   createEmptyCokeCollectibleMeshes,
+  createFallbackCokeCollectibleTemplate,
   disposeCoinMeshes,
   updateCollectibleInstances,
 } from './coins.js'
@@ -72,6 +76,7 @@ import { disposeGeometries, disposeObject3D } from './threeDispose.js'
 import { prepareOpenWorldPlayerModel, preparePlayerModel, prepareSowetoTowerModel } from './modelPrep.js'
 import { spawnTaxi } from './taxiSpawner.js'
 import { createCorridorManager } from './corridorManager.js'
+import { createMobileSowetoTowers } from './mobileLevel2Scenery.js'
 import { ensureBuildingsLoaded } from '../BuildingFactory.js'
 import { setNextLevelSignText } from './roadSign.js'
 import { getLevelConfig } from './levels.js'
@@ -80,14 +85,13 @@ import {
   createLevel2CarInstance,
   disposeLevel2CarCache,
   isLevel2CarCached,
-  preloadAllLevel2Cars,
   preloadLevel2Car as preloadLevel2CarAsset,
   whenLevel2CarReady,
 } from './level2CarCache.js'
 import {
   disposeLevel2HazardCarCache,
   getLevel2HazardCarTemplates,
-  preloadAllLevel2HazardCars,
+  preloadLevel2HazardCars,
 } from './level2HazardCarCache.js'
 import {
   disposeTaxiCache,
@@ -103,6 +107,7 @@ import { createLevel6Session } from './level6Session.js'
 import { createLevel8Session } from './level8Session.js'
 
 export function useRoadSceneEngine({
+  enabled,
   containerRef,
   gameStartedRef,
   playStartedRef,
@@ -134,8 +139,10 @@ export function useRoadSceneEngine({
     autoForwardRef,
 }) {
   useEffect(() => {
+    if (!enabled) return
     const container = containerRef.current
     if (!container) return
+    setHud((h) => ({ ...h, loading: true, loadError: false, loadErrorMessage: '' }))
 
     const scene = new THREE.Scene()
     scene.background = new THREE.Color(0x7a9ebc)
@@ -148,18 +155,43 @@ export function useRoadSceneEngine({
       3000
     )
 
-    const renderer = new THREE.WebGLRenderer({
-      antialias: !LOW_SPEC_RENDERING,
-      powerPreference: 'high-performance',
-    })
+    const touchRendering = window.matchMedia('(pointer: coarse)').matches
+    const mobileLevel2 =
+      touchRendering && getLevelConfig(currentLevelRef.current).id === 2
+    let renderer
+    try {
+      renderer = new THREE.WebGLRenderer({
+        antialias: !LOW_SPEC_RENDERING && !touchRendering,
+        powerPreference: touchRendering ? 'low-power' : 'high-performance',
+      })
+    } catch (firstError) {
+      console.warn('[Game] Retrying WebGL with low-power settings', firstError)
+      try {
+        renderer = new THREE.WebGLRenderer({
+          antialias: false,
+        })
+      } catch (error) {
+        console.error('[Game] Unable to create WebGL renderer', error)
+        setHud((h) => ({
+          ...h,
+          loading: false,
+          loadError: true,
+          loadErrorMessage:
+            '3D graphics could not start. Enable hardware acceleration or try a browser that supports WebGL, then reload.',
+        }))
+        return
+      }
+    }
     renderer.setPixelRatio(
-      LOW_SPEC_RENDERING
+      touchRendering
+        ? Math.min(window.devicePixelRatio, mobileLevel2 ? 0.75 : 1)
+        : LOW_SPEC_RENDERING
         ? Math.min(window.devicePixelRatio, 1)
         : Math.min(window.devicePixelRatio, 1.25)
     )
     renderer.setSize(container.clientWidth, container.clientHeight)
     renderer.outputColorSpace = THREE.SRGBColorSpace
-    renderer.shadowMap.enabled = true
+    renderer.shadowMap.enabled = !touchRendering
     renderer.shadowMap.type = LOW_SPEC_RENDERING
       ? THREE.PCFShadowMap
       : THREE.PCFSoftShadowMap
@@ -171,8 +203,8 @@ export function useRoadSceneEngine({
     scene.add(hemi)
     const sun = new THREE.DirectionalLight(0xffffff, 1.2)
     sun.position.set(10, 30, 8)
-    sun.castShadow = true
-    const shadowMapSize = LOW_SPEC_RENDERING ? 512 : 1024
+    sun.castShadow = !touchRendering
+    const shadowMapSize = touchRendering || LOW_SPEC_RENDERING ? 256 : 1024
     sun.shadow.mapSize.set(shadowMapSize, shadowMapSize)
     sun.shadow.camera.near = 0.5
     sun.shadow.camera.far = 500
@@ -232,23 +264,34 @@ export function useRoadSceneEngine({
       },
     }
     scene.add(corridor.group)
-    void ensureBuildingsLoaded()
-      .then(() => {
-        if (cancelled) return
-        scene.remove(corridor.group)
-        corridor = createCorridorManager(
-          scene,
-          envMaterials,
-          getLevelConfig(currentLevelRef.current).buildingTheme ?? 'soweto'
-        )
-        const levelConfig = getLevelConfig(currentLevelRef.current)
-        corridor.group.visible = levelConfig.playerKind !== 'openworld'
-      })
-      .catch((err) => {
-        if (import.meta.env.DEV) {
-          console.warn('[Corridor] Failed to load shop GLBs', err)
-        }
-      })
+    const createCorridor = () => {
+      if (cancelled) return
+      scene.remove(corridor.group)
+      corridor = createCorridorManager(
+        scene,
+        envMaterials,
+        getLevelConfig(currentLevelRef.current).buildingTheme ?? 'soweto',
+        mobileLevel2
+          ? {
+              segmentCount: 4,
+              proceduralShops: true,
+            }
+          : undefined
+      )
+      const levelConfig = getLevelConfig(currentLevelRef.current)
+      corridor.group.visible = levelConfig.playerKind !== 'openworld'
+    }
+    if (mobileLevel2) {
+      createCorridor()
+    } else {
+      void ensureBuildingsLoaded()
+        .then(createCorridor)
+        .catch((err) => {
+          if (import.meta.env.DEV) {
+            console.warn('[Corridor] Failed to load shop GLBs', err)
+          }
+        })
+    }
     const sowetoTowers = new THREE.Group()
     scene.add(sowetoTowers)
     const towerLoader = new GLTFLoader()
@@ -261,28 +304,33 @@ export function useRoadSceneEngine({
       { url: '/SowetoTower1.glb', x: -44 },
       { url: '/SowetoTower2.glb', x: 44 },
     ]
-    for (const { url, x } of towerDefs) {
-      towerLoader.load(
-        url,
-        (gltf) => {
-          if (cancelled) return
-          const tower = prepareSowetoTowerModel(gltf.scene)
-          tower.position.set(x, tower.position.y, 0)
-          sowetoTowers.add(tower)
-        },
-        undefined,
-        (err) => {
-          if (import.meta.env.DEV) {
-            console.warn(`[SowetoTower] Failed to load ${url}`, err)
+    if (mobileLevel2) {
+      sowetoTowers.add(createMobileSowetoTowers())
+    } else {
+      for (const { url, x } of towerDefs) {
+        towerLoader.load(
+          url,
+          (gltf) => {
+            if (cancelled) return
+            const tower = prepareSowetoTowerModel(gltf.scene)
+            tower.position.set(x, tower.position.y, 0)
+            sowetoTowers.add(tower)
+          },
+          undefined,
+          (err) => {
+            if (import.meta.env.DEV) {
+              console.warn(`[SowetoTower] Failed to load ${url}`, err)
+            }
           }
-        }
-      )
+        )
+      }
     }
 
     let potholeData = []
     let potholeMeshes = null
     let coinData = []
     let coinMeshes = null
+    let mobileCokeTemplate = null
     let walletCoinData = []
     let walletCoinMeshes = null
 
@@ -314,7 +362,14 @@ export function useRoadSceneEngine({
       const collectibleVariant = levelConfig.collectibleVariant ?? 'coin'
       coinData = buildCoinData(potholeData)
       if (collectibleVariant === 'coke-bottle') {
-        const cokeTemplate = cokeCollectibleAssets.getTemplate()
+        let cokeTemplate = cokeCollectibleAssets.getTemplate()
+        if (touchRendering && !mobileCokeTemplate) {
+          mobileCokeTemplate = createFallbackCokeCollectibleTemplate()
+        }
+        if (!cokeTemplate && touchRendering) {
+          cokeTemplate = mobileCokeTemplate
+          cokeCollectibleAssets.ensureLoaded()
+        }
         if (cokeTemplate) {
           coinMeshes = createCokeCollectibleMeshes(coinData, cokeTemplate)
         } else {
@@ -333,8 +388,6 @@ export function useRoadSceneEngine({
       }
       scene.add(coinMeshes.group)
     }
-    rebuildRoadPickups()
-
     const player = new THREE.Group()
     scene.add(player)
     const openWorldPlayer = new THREE.Group()
@@ -361,115 +414,145 @@ export function useRoadSceneEngine({
     let collectibleCount = 0
     let crashInvulnUntil = 0
 
-    const level3 = createLevel3Session({
-      scene,
-      camera,
-      renderer,
-      container,
-      setHud,
-      clearPausedRef,
-      highScoreRef,
-      recordBaselineRef,
-      newRecordToastShownRef,
-      setNewRecordToast,
-      currentLevelRef,
-      gameState: game,
-      creditWalletRef,
-      autoForwardRef,
-    })
-
-    const level4 = createLevel4Session({
-      scene,
-      camera,
-      renderer,
-      container,
-      setHud,
-      clearPausedRef,
-      highScoreRef,
-      recordBaselineRef,
-      newRecordToastShownRef,
-      setNewRecordToast,
-      currentLevelRef,
-      gameState: game,
-      creditWalletRef,
-      autoForwardRef,
-    })
-    const level5 = createLevel5Session({
-      scene,
-      camera,
-      renderer,
-      container,
-      setHud,
-      clearPausedRef,
-      highScoreRef,
-      recordBaselineRef,
-      newRecordToastShownRef,
-      setNewRecordToast,
-      currentLevelRef,
-      gameState: game,
-      creditWalletRef,
-      autoForwardRef,
-    })
-    const level6 = createLevel6Session({
-      scene,
-      camera,
-      renderer,
-      container,
-      setHud,
-      clearPausedRef,
-      highScoreRef,
-      recordBaselineRef,
-      newRecordToastShownRef,
-      setNewRecordToast,
-      currentLevelRef,
-      gameState: game,
-      creditWalletRef,
-      autoForwardRef,
-      playerRoot: openWorldPlayer,
-    })
-    const level8 = createLevel8Session({
-      scene,
-      camera,
-      renderer,
-      container,
-      setHud,
-      clearPausedRef,
-      highScoreRef,
-      recordBaselineRef,
-      newRecordToastShownRef,
-      setNewRecordToast,
-      currentLevelRef,
-      gameState: game,
-      creditWalletRef,
-      autoForwardRef,
-      playerRoot: openWorldPlayer,
-    })
+    let level3 = null
+    let level4 = null
+    let level5 = null
+    let level6 = null
+    let level8 = null
+    const getLevel3 = () => {
+      if (!level3) {
+        level3 = createLevel3Session({
+          scene,
+          camera,
+          renderer,
+          container,
+          setHud,
+          clearPausedRef,
+          highScoreRef,
+          recordBaselineRef,
+          newRecordToastShownRef,
+          setNewRecordToast,
+          currentLevelRef,
+          gameState: game,
+          creditWalletRef,
+          autoForwardRef,
+        })
+      }
+      return level3
+    }
+    const getLevel4 = () => {
+      if (!level4) {
+        level4 = createLevel4Session({
+          scene,
+          camera,
+          renderer,
+          container,
+          setHud,
+          clearPausedRef,
+          highScoreRef,
+          recordBaselineRef,
+          newRecordToastShownRef,
+          setNewRecordToast,
+          currentLevelRef,
+          gameState: game,
+          creditWalletRef,
+          autoForwardRef,
+        })
+      }
+      return level4
+    }
+    const getLevel5 = () => {
+      if (!level5) {
+        level5 = createLevel5Session({
+          scene,
+          camera,
+          renderer,
+          container,
+          setHud,
+          clearPausedRef,
+          highScoreRef,
+          recordBaselineRef,
+          newRecordToastShownRef,
+          setNewRecordToast,
+          currentLevelRef,
+          gameState: game,
+          creditWalletRef,
+          autoForwardRef,
+        })
+      }
+      return level5
+    }
+    const getLevel6 = () => {
+      if (!level6) {
+        level6 = createLevel6Session({
+          scene,
+          camera,
+          renderer,
+          container,
+          setHud,
+          clearPausedRef,
+          highScoreRef,
+          recordBaselineRef,
+          newRecordToastShownRef,
+          setNewRecordToast,
+          currentLevelRef,
+          gameState: game,
+          creditWalletRef,
+          autoForwardRef,
+          playerRoot: openWorldPlayer,
+        })
+      }
+      return level6
+    }
+    const getLevel8 = () => {
+      if (!level8) {
+        level8 = createLevel8Session({
+          scene,
+          camera,
+          renderer,
+          container,
+          setHud,
+          clearPausedRef,
+          highScoreRef,
+          recordBaselineRef,
+          newRecordToastShownRef,
+          setNewRecordToast,
+          currentLevelRef,
+          gameState: game,
+          creditWalletRef,
+          autoForwardRef,
+          playerRoot: openWorldPlayer,
+        })
+      }
+      return level8
+    }
     if (playValveHintRef) {
-      playValveHintRef.current = () => level4.playValveHint()
+      playValveHintRef.current = () => getLevel4().playValveHint()
     }
     if (level8FailActionsRef) {
       level8FailActionsRef.current = {
-        continueFromCheckpoint: () => level8.continueFromCheckpoint(),
+        continueFromCheckpoint: () => getLevel8().continueFromCheckpoint(),
       }
     }
 
     const openWorldSession = () => {
       const id = currentLevelRef.current
-      if (id === 8) return level8
-      if (id === 6) return level6
-      if (id === 5) return level5
-      if (id === 4) return level4
-      return level3
+      if (id === 8) return getLevel8()
+      if (id === 6) return getLevel6()
+      if (id === 5) return getLevel5()
+      if (id === 4) return getLevel4()
+      return getLevel3()
     }
 
     const syncWorldMode = (levelConfig) => {
       const isOpenWorld = levelConfig.playerKind === 'openworld'
       const levelId = currentLevelRef.current
-      level3.setActive(isOpenWorld && levelId === 3)
-      level4.setActive(isOpenWorld && levelId === 4)
-      level5.setActive(isOpenWorld && levelId === 5)
-      level6.setActive(isOpenWorld && levelId === 6)
-      level8.setActive(isOpenWorld && levelId === 8)
+      const activeSession = isOpenWorld ? openWorldSession() : null
+      level3?.setActive(activeSession === level3)
+      level4?.setActive(activeSession === level4)
+      level5?.setActive(activeSession === level5)
+      level6?.setActive(activeSession === level6)
+      level8?.setActive(activeSession === level8)
       staticRoad.visible = !isOpenWorld
       corridor.group.visible = !isOpenWorld
       sowetoTowers.visible = !isOpenWorld
@@ -507,11 +590,11 @@ export function useRoadSceneEngine({
     clearMovementKeysRef.current = () => {
       keys.forward = false
       keys.back = false
-      level3.clearKeys()
-      level4.clearKeys()
-      level5.clearKeys()
-      level6.clearKeys()
-      level8.clearKeys()
+      level3?.clearKeys()
+      level4?.clearKeys()
+      level5?.clearKeys()
+      level6?.clearKeys()
+      level8?.clearKeys()
     }
 
     const inPothole = (px, pz, py, vy) => {
@@ -560,6 +643,12 @@ export function useRoadSceneEngine({
       game.nextSpawn = performance.now() / 1000 + 0.5
     }
 
+    const loadLevel2Hazards = () => {
+      primaryHazardLoader?.ensureLoaded?.()
+      if (!cancelled) setHud((h) => ({ ...h, loading: false }))
+      preloadLevel2HazardCars().then(() => scheduleObstacleSpawnsIfNeeded())
+    }
+
     const hazardLoaderHandlers = {
       onReady: () => {
         if (cancelled) return
@@ -593,8 +682,7 @@ export function useRoadSceneEngine({
 
       if (activeHazardLoaderLevel === levelConfig.id) {
         if (levelConfig.hazardKind === 'obstacle') {
-          primaryHazardLoader?.ensureLoaded?.()
-          preloadAllLevel2HazardCars().then(() => scheduleObstacleSpawnsIfNeeded())
+          loadLevel2Hazards()
         } else if (levelConfig.hazardKind === 'taxi') {
           preloadTaxi().then(() => scheduleTaxiSpawnsIfNeeded())
         }
@@ -607,8 +695,7 @@ export function useRoadSceneEngine({
       activeHazardLoaderLevel = levelConfig.id
 
       if (levelConfig.hazardKind === 'obstacle') {
-        primaryHazardLoader?.ensureLoaded?.()
-        preloadAllLevel2HazardCars().then(() => scheduleObstacleSpawnsIfNeeded())
+        loadLevel2Hazards()
       } else if (levelConfig.hazardKind === 'taxi') {
         primaryHazardLoader?.ensureLoaded?.()
       }
@@ -638,8 +725,7 @@ export function useRoadSceneEngine({
       if (levelConfig.hazardKind !== 'taxi') clearTaxis()
       if (levelConfig.hazardKind !== 'obstacle') clearObstacles()
       if (levelConfig.hazardKind === 'obstacle') {
-        primaryHazardLoader?.ensureLoaded?.()
-        preloadAllLevel2HazardCars().then(() => scheduleObstacleSpawnsIfNeeded())
+        loadLevel2Hazards()
       } else if (levelConfig.hazardKind === 'taxi') {
         primaryHazardLoader?.ensureLoaded?.()
         preloadTaxi().then(() => scheduleTaxiSpawnsIfNeeded())
@@ -743,11 +829,11 @@ export function useRoadSceneEngine({
       activeHazardKind = null
       keys.forward = false
       keys.back = false
-      level3.clearKeys()
-      level4.clearKeys()
-      level5.clearKeys()
-      level6.clearKeys()
-      level8.clearKeys()
+      level3?.clearKeys()
+      level4?.clearKeys()
+      level5?.clearKeys()
+      level6?.clearKeys()
+      level8?.clearKeys()
       game.over = false
       game.won = false
       state.playerZ = PLAYER_START_Z
@@ -850,14 +936,22 @@ export function useRoadSceneEngine({
         if (/\.fbx$/i.test(url)) {
           fbxLoader.load(
             url,
-            (group) => done(pick(group.animations)),
+            (group) => {
+              const clip = pick(group.animations)
+              setClipSourceRoot(clip, group)
+              done(clip)
+            },
             undefined,
             reject
           )
         } else {
           loader.load(
             url,
-            (gltf) => done(pick(gltf.animations)),
+            (gltf) => {
+              const clip = pick(gltf.animations)
+              setClipSourceRoot(clip, gltf.scene)
+              done(clip)
+            },
             undefined,
             reject
           )
@@ -883,6 +977,7 @@ export function useRoadSceneEngine({
             })
             torchRestByBone = rest
             torchWalkClip = pickLocomotionClip(gltf.animations)
+            setClipSourceRoot(torchWalkClip, gltf.scene)
             resolve(torchWalkClip)
           },
           undefined,
@@ -984,6 +1079,18 @@ export function useRoadSceneEngine({
 
       const bindLoco = (source, name, restByBone) => {
         if (!source) return null
+        const srcRoot = model.userData.worldRetarget ? getClipSourceRoot(source) : null
+        if (srcRoot) {
+          // Rigs with Mixamo bone names but their own rest pose (Blender A-pose).
+          const clip = retargetClipWorldSpace(source, srcRoot, model)
+          if (clip.tracks.length > 0) {
+            clip.name = name
+            const action = playerMixer.clipAction(clip)
+            action.setLoop(THREE.LoopRepeat, Infinity)
+            action.clampWhenFinished = false
+            return action
+          }
+        }
         const fit = (clip) =>
           restByBone?.size
             ? rebaseClipOntoBindPose(clip, restByBone, charBindPose)
@@ -1124,6 +1231,25 @@ export function useRoadSceneEngine({
     let loadedOpenWorldCharacterId = null
     let pendingOpenWorldCharacterId = null
 
+    const applyProceduralLevel2Player = (carId) => {
+      if (
+        loadedPlayerKind === 'car' &&
+        !loadedPlayerCarGlb &&
+        loadedLevel2CarId === carId
+      ) {
+        return
+      }
+      playerLoadGen += 1
+      clearPlayerMixer()
+      clearPlayerVisual()
+      player.add(createPlayerCar())
+      loadedPlayerKind = 'car'
+      loadedPlayerCarGlb = false
+      loadedLevel2CarId = carId
+      loadedRunnerCharacterId = null
+      pendingRunnerCharacterId = null
+    }
+
     const hasRunnerCharacterModel = () => {
       const root = player.children[0]
       return !!root && !!findFirstSkinnedMesh(root)
@@ -1154,6 +1280,7 @@ export function useRoadSceneEngine({
         if (cancelled || gen !== playerLoadGen) return
         if (getLevelConfig(currentLevelRef.current).playerKind !== 'runner') return
         clearPlayerVisual()
+        model.userData.worldRetarget = char.retarget === 'world'
         player.add(model)
         const sm = findFirstSkinnedMesh(model)
         if (sm) sm.frustumCulled = false
@@ -1237,6 +1364,7 @@ export function useRoadSceneEngine({
       const finishWithModel = (model) => {
         if (cancelled || gen !== openWorldLoadGen) return
         clearOpenWorldVisual()
+        model.userData.worldRetarget = char.retarget === 'world'
         openWorldPlayer.add(model)
         const sm = findFirstSkinnedMesh(model)
         if (sm) sm.frustumCulled = false
@@ -1349,6 +1477,21 @@ export function useRoadSceneEngine({
       const level = getLevelConfig(currentLevelRef.current)
       if (level.playerKind === 'car') {
         const carId = selectedLevel2CarIdRef.current
+        if (mobileLevel2) {
+          applyProceduralLevel2Player(carId)
+          preloadLevel2CarAsset(carId).then((template) => {
+            if (
+              !template ||
+              cancelled ||
+              selectedLevel2CarIdRef.current !== carId ||
+              getLevelConfig(currentLevelRef.current).playerKind !== 'car'
+            ) {
+              return
+            }
+            tryApplyLevel2CarVisual()
+          })
+          return
+        }
         preloadLevel2CarAsset(carId)
         if (isLevel2CarCached(carId)) {
           tryApplyLevel2CarVisual()
@@ -1376,8 +1519,8 @@ export function useRoadSceneEngine({
         const carId = selectedLevel2CarIdRef.current
         if (
           loadedPlayerKind === 'car' &&
-          loadedPlayerCarGlb &&
-          loadedLevel2CarId === carId
+          loadedLevel2CarId === carId &&
+          (loadedPlayerCarGlb || mobileLevel2)
         ) {
           return
         }
@@ -1403,9 +1546,7 @@ export function useRoadSceneEngine({
     applyPlayerCharacterRef.current = applyPlayerCharacter
     applyPlayerForCurrentLevelRef.current = ensurePlayerForCurrentLevel
     preloadLevel2CarRef.current = preloadLevel2Car
-    preloadTaxi() // Preload taxi for level 1
-    preloadAllLevel2Cars()
-    preloadAllLevel2HazardCars()
+    if (!mobileLevel2) preloadTaxi()
     const cokeCollectibleAssets = createCokeCollectibleAssetLoader({
       onReady: () => {
         if (cancelled) return
@@ -1417,6 +1558,7 @@ export function useRoadSceneEngine({
         }
       },
     })
+    rebuildRoadPickups()
     ensurePlayerForCurrentLevel()
     const initialConfig = getLevelConfig(currentLevelRef.current)
     applyLevelFog(initialConfig)
@@ -1484,11 +1626,11 @@ export function useRoadSceneEngine({
           if (!p) {
             keys.forward = false
             keys.back = false
-            level3.clearKeys()
-            level4.clearKeys()
-            level5.clearKeys()
-            level6.clearKeys()
-            level8.clearKeys()
+            level3?.clearKeys()
+            level4?.clearKeys()
+            level5?.clearKeys()
+            level6?.clearKeys()
+            level8?.clearKeys()
             document.exitPointerLock?.()
           }
           const next = !p
@@ -1531,6 +1673,12 @@ export function useRoadSceneEngine({
         if (state.y <= 0.01 && state.rollT <= 0) {
           state.vy = JUMP_VELOCITY
         }
+      } else if (e.code === 'KeyX') {
+        e.preventDefault()
+        if (!level.rollEnabled) return
+        if (state.y <= 0.01 && state.rollT <= 0) {
+          state.rollT = ROLL_DURATION
+        }
       }
     }
 
@@ -1548,12 +1696,14 @@ export function useRoadSceneEngine({
     let touchY = 0
     const onTouchStart = (e) => {
       if (e.touches.length !== 1) return
+      if (e.target.closest?.('.mobile-controls')) return
       touchX = e.touches[0].clientX
       touchY = e.touches[0].clientY
     }
     const onTouchEnd = (e) => {
       if (!isGameplayActive()) return
       if (e.changedTouches.length !== 1) return
+      if (e.target.closest?.('.mobile-controls')) return
       const dx = e.changedTouches[0].clientX - touchX
       const dy = e.changedTouches[0].clientY - touchY
       if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 32) {
@@ -1578,9 +1728,11 @@ export function useRoadSceneEngine({
 
     let lastT = performance.now() / 1000
     let raf = 0
+    let contextLost = false
     let prevOpenPos = { x: 0, z: 0 }
 
     const update = (nowMs) => {
+      if (contextLost) return
       const started = isGameplayActive()
       const t = nowMs / 1000
       const dt = Math.min(0.05, t - lastT)
@@ -1806,7 +1958,6 @@ export function useRoadSceneEngine({
       }
 
       if (!isOpenWorld) {
-        staticRoad.userData.roadBillboards?.update(dt)
         const scrollSpeed =
           started && !game.over && !game.won
             ? -move * (levelConfig.moveSpeed ?? MOVE_SPEED)
@@ -1910,6 +2061,31 @@ export function useRoadSceneEngine({
       renderer.render(scene, camera)
       raf = requestAnimationFrame(update)
     }
+    const contextLostMessage =
+      '3D graphics stopped unexpectedly. Reload the page and close other 3D tabs before continuing.'
+    const onContextLost = (event) => {
+      event.preventDefault()
+      contextLost = true
+      cancelAnimationFrame(raf)
+      setHud((h) => ({
+        ...h,
+        loading: false,
+        loadError: true,
+        loadErrorMessage: contextLostMessage,
+      }))
+    }
+    const onContextRestored = () => {
+      contextLost = false
+      renderer.setSize(container.clientWidth, Math.max(container.clientHeight, 1))
+      setHud((h) =>
+        h.loadErrorMessage === contextLostMessage
+          ? { ...h, loadError: false, loadErrorMessage: '' }
+          : h
+      )
+      raf = requestAnimationFrame(update)
+    }
+    renderer.domElement.addEventListener('webglcontextlost', onContextLost)
+    renderer.domElement.addEventListener('webglcontextrestored', onContextRestored)
     raf = requestAnimationFrame(update)
 
     const onResize = () => {
@@ -1918,21 +2094,34 @@ export function useRoadSceneEngine({
       const h = Math.max(container.clientHeight, 1)
       camera.aspect = w / h
       camera.updateProjectionMatrix()
+      renderer.setPixelRatio(
+        touchRendering
+          ? Math.min(window.devicePixelRatio, mobileLevel2 ? 0.75 : 1)
+          : LOW_SPEC_RENDERING
+            ? Math.min(window.devicePixelRatio, 1)
+            : Math.min(window.devicePixelRatio, 1.25)
+      )
       renderer.setSize(w, h)
     }
+    const resizeObserver =
+      typeof ResizeObserver === 'undefined'
+        ? null
+        : new ResizeObserver(onResize)
+    resizeObserver?.observe(container)
     const onBlur = () => {
       keys.forward = false
       keys.back = false
-      level3.clearKeys()
-      level4.clearKeys()
-      level5.clearKeys()
-      level6.clearKeys()
-      level8.clearKeys()
+      level3?.clearKeys()
+      level4?.clearKeys()
+      level5?.clearKeys()
+      level6?.clearKeys()
+      level8?.clearKeys()
     }
     const onPointerDown = () => {
       container.focus({ preventScroll: true })
     }
     window.addEventListener('resize', onResize)
+    window.visualViewport?.addEventListener('resize', onResize)
     window.addEventListener('blur', onBlur)
     window.addEventListener('keydown', onKeyDown, { capture: true, passive: false })
     window.addEventListener('keyup', onKeyUp, { capture: true })
@@ -1957,17 +2146,21 @@ export function useRoadSceneEngine({
       cancelAnimationFrame(raf)
       clearPlayerMixer()
       window.removeEventListener('resize', onResize)
+      window.visualViewport?.removeEventListener('resize', onResize)
+      resizeObserver?.disconnect()
       window.removeEventListener('blur', onBlur)
       window.removeEventListener('keydown', onKeyDown, { capture: true })
       window.removeEventListener('keyup', onKeyUp, { capture: true })
       container.removeEventListener('pointerdown', onPointerDown)
       document.removeEventListener('touchstart', onTouchStart)
       document.removeEventListener('touchend', onTouchEnd)
-      level3.dispose()
-      level4.dispose()
-      level5.dispose()
-      level6.dispose()
-      level8.dispose()
+      renderer.domElement.removeEventListener('webglcontextlost', onContextLost)
+      renderer.domElement.removeEventListener('webglcontextrestored', onContextRestored)
+      level3?.dispose()
+      level4?.dispose()
+      level5?.dispose()
+      level6?.dispose()
+      level8?.dispose()
       clearHazards()
       primaryHazardLoader?.cancel?.()
       disposeTaxiCache()
@@ -1980,8 +2173,8 @@ export function useRoadSceneEngine({
         scene.remove(coinMeshes.group)
         disposeCoinMeshes(coinMeshes)
       }
+      if (mobileCokeTemplate) disposeObject3D(mobileCokeTemplate)
       disposeWalletCoinMeshes()
-      staticRoad.userData.roadBillboards?.dispose()
       scene.remove(staticRoad)
       staticRoad.traverse((obj) => {
         obj.userData.disposeSign?.()
@@ -2000,11 +2193,12 @@ export function useRoadSceneEngine({
       towerDracoLoader.dispose()
       playerDracoLoader.dispose()
       renderer.dispose()
+      renderer.forceContextLoss()
       if (renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement)
       }
     }
     // Mount-once Three.js scene; refs hold latest callbacks/state for the loop.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [setHud, setPlayStarted, setMenuScreen, setNewRecordToast])
+  }, [enabled, setHud, setPlayStarted, setMenuScreen, setNewRecordToast])
 }

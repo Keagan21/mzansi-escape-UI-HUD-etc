@@ -10,7 +10,7 @@ import { Level3Objective } from './components/Level3Objective.jsx'
 import { Level4Objective } from './components/Level4Objective.jsx'
 import { Level5Objective } from './components/Level5Objective.jsx'
 import { Level6Objective } from './components/Level6Objective.jsx'
-import { Level8Objective } from './components/Level8Objective.jsx'
+import { Level8Hud } from './components/Level8Hud.jsx'
 import { GBVImpactOverlay } from './components/GBVImpactOverlay.jsx'
 import { FloodImpactOverlay } from './components/FloodImpactOverlay.jsx'
 import { Level8FailOverlay } from './components/Level8FailOverlay.jsx'
@@ -24,11 +24,12 @@ import { CutsceneOverlay } from './components/CutsceneOverlay.jsx'
 import { RoadSceneCanvas } from './components/RoadSceneCanvas.jsx'
 import { StartMenu } from './components/StartMenu.jsx'
 import { WalletHud } from './components/WalletHud.jsx'
+import { MobileControls } from './components/MobileControls.jsx'
 import { useAuth } from './AuthContext.jsx'
 import { CHARACTERS } from './game/characterAssets.js'
 import { setMusicMuted, startBgm, stopBgm } from './game/gameAudio.js'
 import { getLevelBriefing } from './game/levelBriefings.js'
-import { getLevelConfig, isLevelPlayable } from './game/levels.js'
+import { getLevelConfig, isLevelPlayable, TOTAL_LEVEL_COUNT } from './game/levels.js'
 import { sanitizeStoredBest } from './game/scores.js'
 import {
   flushAccountProgressSave,
@@ -85,7 +86,7 @@ export function RoadScene() {
   const [unlockedIds, setUnlockedIds] = useState(readUnlocks)
   const creditWalletRef = useRef(() => {})
   const [hud, setHud] = useState({
-    loading: true,
+    loading: false,
     loadError: false,
     gameOver: false,
     levelComplete: false,
@@ -332,7 +333,7 @@ export function RoadScene() {
         tipsCollected: levelNumber === 6 || levelNumber === 8 ? 0 : h.tipsCollected,
         neighboursDone: levelNumber === 8 ? 0 : h.neighboursDone,
         distanceToGoal:
-          (levelNumber >= 3 && levelNumber <= 6) || levelNumber === 8 ? null : h.distanceToGoal,
+          levelNumber >= 3 && levelNumber <= 8 ? null : h.distanceToGoal,
         pipeFixed: false,
         pipeTimer: null,
         prompt: '',
@@ -469,7 +470,9 @@ export function RoadScene() {
   }, [])
 
   const nextLevelFromWin = useCallback(() => {
-    const next = currentLevelRef.current + 1
+    let next = currentLevelRef.current + 1
+    while (next <= TOTAL_LEVEL_COUNT && !isLevelPlayable(next)) next += 1
+    if (next > TOTAL_LEVEL_COUNT) return
     currentLevelRef.current = next
     setMenuSelectedLevel(next)
     menuSelectedLevelRef.current = next
@@ -568,6 +571,7 @@ export function RoadScene() {
   }, [])
 
   useRoadSceneEngine({
+    enabled: playStarted,
     containerRef,
     gameStartedRef,
     playStartedRef,
@@ -602,7 +606,7 @@ export function RoadScene() {
   return (
     <>
       {hud.loading && <LoadingOverlay />}
-      {hud.loadError && <LoadErrorOverlay />}
+      {hud.loadError && <LoadErrorOverlay message={hud.loadErrorMessage} />}
       {!hud.loading && !hud.loadError && !playStarted && !cutscenePlaying && (
         <StartMenu
           menuScreen={menuScreen}
@@ -636,6 +640,7 @@ export function RoadScene() {
           />
         )}
       {playStarted &&
+        currentLevel !== 8 &&
         !hud.levelComplete &&
         !hud.gameOver &&
         !paused &&
@@ -644,11 +649,11 @@ export function RoadScene() {
           level={currentLevel}
           autoForward={autoForward}
           dismissed={
-            (currentLevel === 4 || currentLevel === 5 || currentLevel === 6 || currentLevel === 8) &&
+            (currentLevel === 4 || currentLevel === 5 || currentLevel === 6) &&
             level4HintDismissed
           }
           onDismiss={
-            currentLevel === 4 || currentLevel === 5 || currentLevel === 6 || currentLevel === 8
+            currentLevel === 4 || currentLevel === 5 || currentLevel === 6
               ? () => setLevel4HintDismissed(true)
               : undefined
           }
@@ -720,6 +725,7 @@ export function RoadScene() {
           coins={hud.coins}
           scoreLabel={levelConfig.scoreLabel}
           collectibleLabel={levelConfig.collectibleLabel ?? 'Coins'}
+          onRestart={restartFromPause}
         />
       )}
       {hud.continueNotice && playStarted && !hud.gameOver && !hud.levelComplete && (
@@ -744,6 +750,7 @@ export function RoadScene() {
           <GameHudHealth hp={hud.hp ?? 100} maxHp={hud.maxHp ?? 100} />
           <Level3Objective
             distance={hud.distanceToGoal}
+            navigationBearing={hud.navigationBearing ?? 0}
             coins={hud.coins ?? 0}
             busFareNeeded={hud.busFareNeeded ?? 0}
             runTimeMs={hud.runTimeMs ?? 0}
@@ -836,28 +843,11 @@ export function RoadScene() {
         !paused &&
         !levelBriefingOpen && (
         <>
-          <GameHudHealth hp={hud.hp ?? 100} maxHp={hud.maxHp ?? 100} />
-          <Level8Objective
-            distance={hud.distanceToGoal}
-            runTimeMs={hud.runTimeMs ?? 0}
-            bestTimeMs={hud.highScore ?? 0}
-            soakingsUsed={hud.soakingsUsed ?? 0}
-            maxSoakings={hud.maxSoakings ?? 3}
-            navigatorMessage={hud.navigatorMessage ?? ''}
-            nextStreet={hud.nextStreet ?? ''}
-            tipsCollected={hud.tipsCollected ?? 0}
-            tipsTotal={hud.tipsTotal ?? 8}
-            neighboursDone={hud.neighboursDone ?? 0}
-            waterStage={hud.waterStage ?? 0}
-            prompt={hud.prompt ?? ''}
-            sprinting={Boolean(hud.sprinting)}
-            carryingCrate={Boolean(hud.carryingCrate)}
-            rainHeavy={Boolean(hud.rainHeavy)}
-            checkpointFlashAt={hud.checkpointFlashAt ?? 0}
+          {!hud.level8FreeRoam && <GameHudHealth hp={hud.hp ?? 100} maxHp={hud.maxHp ?? 100} />}
+          <Level8Hud
             soakFlashAt={hud.soakFlashAt ?? 0}
-            hearts={hud.hearts ?? 1}
-            hp={hud.hp ?? 100}
-            maxHp={hud.maxHp ?? 100}
+            rainHeavy={Boolean(hud.rainHeavy)}
+            prompt={hud.prompt ?? ''}
           />
         </>
         )}
@@ -867,7 +857,15 @@ export function RoadScene() {
         !hud.gameOver &&
         !hud.levelComplete &&
         !paused &&
-        !levelBriefingOpen && <WalletHud balance={walletBalance} />}
+        !levelBriefingOpen &&
+        currentLevel !== 8 && <WalletHud balance={walletBalance} />}
+      {playStarted &&
+        !hud.loading &&
+        !hud.loadError &&
+        !hud.gameOver &&
+        !hud.levelComplete &&
+        !paused &&
+        !levelBriefingOpen && <MobileControls level={currentLevel} />}
       {playStarted &&
         currentLevel !== 3 &&
         currentLevel !== 4 &&

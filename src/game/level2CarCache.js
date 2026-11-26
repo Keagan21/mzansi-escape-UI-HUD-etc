@@ -12,6 +12,12 @@ const DRACO_DECODER =
 const gltfLoader = new GLTFLoader()
 const dracoLoader = new DRACOLoader()
 dracoLoader.setDecoderPath(DRACO_DECODER)
+if (
+  typeof window !== 'undefined' &&
+  window.matchMedia('(pointer: coarse)').matches
+) {
+  dracoLoader.setWorkerLimit(1)
+}
 gltfLoader.setDRACOLoader(dracoLoader)
 
 /** @type {Map<string, import('three').Object3D>} */
@@ -63,12 +69,6 @@ export function loadLevel2CarTemplate(carId) {
 
   inflight.set(carId, promise)
   return promise
-}
-
-export function preloadAllLevel2Cars() {
-  for (const { id } of LEVEL2_PLAYER_CARS) {
-    loadLevel2CarTemplate(id)
-  }
 }
 
 /** @param {string} carId */

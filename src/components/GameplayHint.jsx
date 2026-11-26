@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { getLevelConfig } from '../game/levels.js'
 import { LEVEL3_BUS_FARE } from '../game/level3Coins.js'
 import { HudToastClose } from './HudToastClose.jsx'
+import { LEVEL8_FREE_ROAM } from '../game/level8City.js'
 
 function moveHint(autoForward) {
   return autoForward
@@ -54,11 +55,12 @@ export function GameplayHint({
 
   if (level === 8) {
     return (
-      <div className={className} role="status">
+      <div className={`${className} subway-hint--level8`} role="status">
         <p className="subway-hint__text">
-          Soweto Homecoming · Follow the yellow ridge · Check clinic, school, then
-          fetch the spaza crate · Deep water soaks you · Neighbours shout from the
-          stoeps · E talks / reads notes · WASD move · Shift sprint · P pause · R restart
+          {LEVEL8_FREE_ROAM
+            ? 'Free roam · Walk the kasi · WASD move · '
+            : 'Follow the ridge · Clinic > School > Spaza · E interact · WASD move · '}
+          Shift sprint · P pause · R restart
         </p>
         <HudToastClose onClose={dismiss} />
       </div>
@@ -112,7 +114,7 @@ export function GameplayHint({
     return (
       <p className={className} aria-hidden>
         Joburg CBD · Collect {LEVEL3_BUS_FARE} coins for the bus · Survive the
-        amaphara · Reach Park Station · Click to look · {openWorldMoveHint(autoForward)} ·
+        amaphara · Reach Park Station · Click / swipe to look · {openWorldMoveHint(autoForward)} ·
         Shift sprint · LMB / Space punch · P pause · R restart
       </p>
     )

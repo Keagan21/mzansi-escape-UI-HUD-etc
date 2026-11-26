@@ -25,7 +25,7 @@ export const LEVEL8_TIP_FACTS = [
   '112 from a mobile is the free emergency number in South Africa.',
 ]
 
-const TIP_SPOTS = [
+export const LEVEL8_TIP_SPOTS = [
   { x: -14, z: 100 },
   { x: 16, z: 78 },
   { x: 0, z: 52 },
@@ -36,13 +36,13 @@ const TIP_SPOTS = [
   { x: -14, z: -86 },
 ]
 
-const HEART_SPOTS = [
+export const LEVEL8_HEART_SPOTS = [
   { x: 13.5, z: 86 },
-  { x: -13.5, z: 36 },
+  { x: -11, z: 36 },
   { x: 13.5, z: -56 },
 ]
 
-const COIN_SPOTS = [
+export const LEVEL8_COIN_SPOTS = [
   { x: -20, z: 100 },
   { x: 20, z: 100 },
   { x: 0, z: 72 },
@@ -63,7 +63,7 @@ const COIN_SPOTS = [
 /** @typedef {{ x: number, z: number, fact: string, collected: boolean }} TipNote */
 
 export function buildLevel8TipData() {
-  return TIP_SPOTS.map((spot, i) => ({
+  return LEVEL8_TIP_SPOTS.map((spot, i) => ({
     x: spot.x,
     z: spot.z,
     fact: LEVEL8_TIP_FACTS[i % LEVEL8_TIP_FACTS.length],
@@ -155,7 +155,7 @@ export function resetLevel8Tips(tips) {
 }
 
 export function buildLevel8CoinData() {
-  return COIN_SPOTS.map((spot) => ({
+  return LEVEL8_COIN_SPOTS.map((spot) => ({
     x: spot.x,
     z: spot.z,
     spin: Math.random() * Math.PI * 2,
@@ -186,7 +186,7 @@ export function createLevel8CoinMeshes(coinData, textureLoader) {
 }
 
 export function buildLevel8HeartData() {
-  return HEART_SPOTS.map((spot) => ({ x: spot.x, z: spot.z, collected: false }))
+  return LEVEL8_HEART_SPOTS.map((spot) => ({ x: spot.x, z: spot.z, collected: false }))
 }
 
 export function createLevel8HeartMeshes(hearts) {

@@ -4,18 +4,11 @@ import * as THREE from 'three'
 import { sanitizeStoredBest, submitBestScore } from './scores.js'
 import { levelHighScoreKey } from './storageKeys.js'
 import {
-  BLOCK,
-  STREET_W,
   buildJoburgCbdCity,
   buildParkStationPrecinct,
   computeParkStationPlacement,
   LEVEL3_WORLD_BOUND,
 } from './level3City.js'
-import {
-  buildBillboards,
-  LEVEL3_BILLBOARD_ADS,
-  spotsFromPlan,
-} from './level3Billboards.js'
 import { preloadParkStation } from './level3ParkStationAssets.js'
 import { PLAYER_FACING_Y, LOW_SPEC_RENDERING, OPEN_WORLD_SHADOW_EXTENT } from './gameConstants.js'
 import { playCoinPickup } from './gameAudio.js'
@@ -43,8 +36,6 @@ import {
   resetLevel3Coins,
   updateCollectibleInstances,
 } from './level3Coins.js'
-import { createNavArrow } from './navArrow.js'
-
 export const LEVEL3_MAX_HP = 100
 export const LEVEL3_PLAYER_HEIGHT = 1.7
 export const LEVEL3_MOVE_SPEED = 16
@@ -101,34 +92,9 @@ export function createLevel3Session(deps) {
     city.colliders
   )
 
-  // Advertising billboards along CBD streets and the Park Station approach.
-  const billboards = buildBillboards(
-    city.group,
-    spotsFromPlan(BLOCK, STREET_W, [
-      ['ns', 0, 1, 1],
-      ['ns', 0, 1, -1],
-      ['ns', 0, 3, -1],
-      ['ns', 0, 4, 1],
-      ['ew', 4, -2, 1],
-      ['ew', 4, -1, -1],
-      ['ns', -2, 3, -1],
-      ['ns', 1, 1, 1],
-      ['ns', 2, -1, 1],
-      ['ew', 0, 2, 1],
-      ['ew', -2, 1, -1],
-      ['ns', -3, 1, -1],
-      ['ns', 1, -3, 1],
-      ['ew', 1, -3, 1],
-      ['ew', 2, 3, -1],
-    ]),
-    LEVEL3_BILLBOARD_ADS
-  )
-  city.colliders.push(...billboards.colliders)
-
   const coinData = buildLevel3CoinData()
   const coinMeshes = createLevel3CoinMeshes(coinData, new THREE.TextureLoader())
   city.group.add(coinMeshes.group)
-  const navArrow = createNavArrow(city.group, { color: 0x7dffb0 })
 
   const sun = new THREE.DirectionalLight(0xffddaa, 2.2)
   sun.castShadow = true
@@ -168,9 +134,17 @@ export function createLevel3Session(deps) {
   let won = false
   let nextSpawn = 0
   let pointerLocked = false
+  let cameraTouchId = null
+  let lastCameraTouchX = 0
+  let lastCameraTouchY = 0
   let beaconPulse = 0
   let damageFlash = 0
   let lastHudSig = ''
+  let cameraInitialized = false
+  let cameraLastTime = 0
+  const cameraTarget = new THREE.Vector3()
+  const desiredCameraPosition = new THREE.Vector3()
+  const desiredCameraTarget = new THREE.Vector3()
 
   const keys = {
     forward: false,
@@ -244,6 +218,8 @@ export function createLevel3Session(deps) {
     runElapsedMs = 0
     gameOver = false
     won = false
+    cameraInitialized = false
+    cameraLastTime = 0
     gameState.over = false
     gameState.won = false
     nextSpawn = performance.now() / 1000 + FIRST_SPAWN_DELAY
@@ -267,8 +243,8 @@ export function createLevel3Session(deps) {
   const setActive = (on) => {
     active = on
     city.group.visible = on
-    if (!on) navArrow.setVisible(false)
     if (on) {
+      cameraInitialized = false
       scene.fog = new THREE.FogExp2(0xd9925c, 0.0022)
       scene.background = new THREE.Color(0xd98c52)
       void preloadLevel3Thugs()
@@ -286,6 +262,41 @@ export function createLevel3Session(deps) {
     yaw -= e.movementX * sens
     pitch -= e.movementY * sens
     pitch = Math.max(-1.35, Math.min(1.35, pitch))
+  }
+
+  const onCameraPointerDown = (e) => {
+    if (
+      e.pointerType !== 'touch' ||
+      e.isPrimary === false ||
+      !active ||
+      gameOver ||
+      won
+    ) {
+      return
+    }
+    const target = e.target
+    if (target && typeof target.closest === 'function' && target.closest('button, a, input, select, textarea')) {
+      return
+    }
+    cameraTouchId = e.pointerId
+    lastCameraTouchX = e.clientX
+    lastCameraTouchY = e.clientY
+    container.setPointerCapture?.(e.pointerId)
+  }
+
+  const onCameraPointerMove = (e) => {
+    if (e.pointerId !== cameraTouchId || !active || gameOver || won) return
+    const dx = e.clientX - lastCameraTouchX
+    const dy = e.clientY - lastCameraTouchY
+    lastCameraTouchX = e.clientX
+    lastCameraTouchY = e.clientY
+    const sensitivity = 0.0035
+    yaw -= dx * sensitivity
+    pitch = Math.max(-1.35, Math.min(1.35, pitch - dy * sensitivity))
+  }
+
+  const onCameraPointerEnd = (e) => {
+    if (e.pointerId === cameraTouchId) cameraTouchId = null
   }
 
   const onMouseDown = (e) => {
@@ -324,6 +335,7 @@ export function createLevel3Session(deps) {
     keys.left = false
     keys.right = false
     keys.sprint = false
+    cameraTouchId = null
   }
 
   /**
@@ -353,8 +365,6 @@ export function createLevel3Session(deps) {
       beaconRing2.material.opacity = 0.3 + Math.sin(beaconPulse * 1.2) * 0.15
     }
 
-    billboards.update(dt)
-
     // Update damage flash
     damageFlash = Math.max(0, damageFlash - dt)
 
@@ -377,7 +387,6 @@ export function createLevel3Session(deps) {
     }
 
     if (!started || gameOver || won) {
-      navArrow.setVisible(false)
       return
     }
 
@@ -446,7 +455,9 @@ export function createLevel3Session(deps) {
 
     const distToStation = parkStation.getDistanceToGoal(pos.x, pos.z)
     const goal = parkStation.getGoalCenter()
-    navArrow.update(pos, goal, { dt })
+    const navigationBearing =
+      (Math.round((Math.atan2(goal.x - pos.x, -(goal.z - pos.z)) * 180) / Math.PI) + 360) %
+      360
     const atStation = parkStation.isAtGoal(pos.x, pos.z)
     let busFareNeeded = 0
     if (atStation) {
@@ -497,7 +508,7 @@ export function createLevel3Session(deps) {
 
     const distHud = Math.round(distToStation)
     const timeHud = Math.round(runElapsedMs)
-    const hudSig = `${hp}|${coins}|${busFareNeeded}|${timeHud}|${distHud}`
+    const hudSig = `${hp}|${coins}|${busFareNeeded}|${timeHud}|${distHud}|${navigationBearing}`
     if (hudSig !== lastHudSig) {
       lastHudSig = hudSig
       setHud((h) => ({
@@ -508,19 +519,48 @@ export function createLevel3Session(deps) {
         busFareNeeded,
         runTimeMs: timeHud,
         distanceToGoal: distHud,
+        navigationBearing,
       }))
     }
+  }
+
+  const applyCamera = (camera) => {
+    const cameraYaw = characterYaw - Math.PI + yaw
+    const distance = 5.5
+    const cosPitch = Math.cos(pitch * 0.55)
+    desiredCameraPosition.set(
+      pos.x - Math.sin(cameraYaw) * distance * cosPitch,
+      pos.y + 2.4 + Math.sin(pitch) * 1.8,
+      pos.z - Math.cos(cameraYaw) * distance * cosPitch
+    )
+    desiredCameraTarget.set(pos.x, pos.y + 1.35, pos.z)
+
+    const now = performance.now()
+    if (!cameraInitialized) {
+      camera.position.copy(desiredCameraPosition)
+      cameraTarget.copy(desiredCameraTarget)
+      cameraInitialized = true
+    } else {
+      const dt = Math.min(0.1, Math.max(0, (now - cameraLastTime) / 1000))
+      const smoothing = 1 - Math.exp(-dt * 8)
+      camera.position.lerp(desiredCameraPosition, smoothing)
+      cameraTarget.lerp(desiredCameraTarget, smoothing)
+    }
+    cameraLastTime = now
+    camera.lookAt(cameraTarget)
   }
 
   const dispose = () => {
     document.removeEventListener('pointerlockchange', onPointerLockChange)
     container.removeEventListener('mousemove', onMouseMove)
     container.removeEventListener('mousedown', onMouseDown)
+    container.removeEventListener('pointerdown', onCameraPointerDown)
+    container.removeEventListener('pointermove', onCameraPointerMove)
+    container.removeEventListener('pointerup', onCameraPointerEnd)
+    container.removeEventListener('pointercancel', onCameraPointerEnd)
     clearThugs(thugs, city.group)
     city.group.remove(coinMeshes.group)
     disposeCoinMeshes(coinMeshes)
-    navArrow.dispose()
-    billboards.dispose()
     parkStation.group.userData.cancelParkStationLoad?.()
     city.dispose()
     scene.remove(sun.target)
@@ -533,6 +573,10 @@ export function createLevel3Session(deps) {
   document.addEventListener('pointerlockchange', onPointerLockChange)
   container.addEventListener('mousemove', onMouseMove)
   container.addEventListener('mousedown', onMouseDown)
+  container.addEventListener('pointerdown', onCameraPointerDown)
+  container.addEventListener('pointermove', onCameraPointerMove)
+  container.addEventListener('pointerup', onCameraPointerEnd)
+  container.addEventListener('pointercancel', onCameraPointerEnd)
 
   city.group.visible = false
   nextSpawn = performance.now() / 1000 + FIRST_SPAWN_DELAY
@@ -552,6 +596,7 @@ export function createLevel3Session(deps) {
     getYaw: () => yaw,
     getCharacterYaw: () => characterYaw,
     getPitch: () => pitch,
+    applyCamera,
     getParkStation: () => parkStation.getGoalCenter(),
   }
 }

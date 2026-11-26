@@ -4,6 +4,19 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { disposeObject3D } from './threeDispose.js'
 import { LEVEL8_WATER_ZONES } from './level8Water.js'
+import { createStreetscape, LOT_DEPTH, LOT_FRONTAGE } from './level8Streetscape.js'
+import { TOWNSHIP_EXTRA_TAVERNS, TOWNSHIP_GCWALIS, TOWNSHIP_SPAZAS, TOWNSHIP_TAVERN } from './level8Township.js'
+import { LEVEL8_COIN_SPOTS, LEVEL8_HEART_SPOTS, LEVEL8_TIP_SPOTS } from './level8Collectibles.js'
+import { LEVEL8_DICE_SPOT, LEVEL8_NPC_SPOTS, LEVEL8_STALL_SPOT } from './level8Crowd.js'
+
+/**
+ * Free roam: no clinic / school / spaza tasks, no crate, notes, checkpoints, win or fail —
+ * just walk the kasi. Set false to bring the Level 8 mission back.
+ */
+export const LEVEL8_FREE_ROAM = true
+
+/** Street-name blades, direction boards, graffiti walls and landmark labels. */
+export const LEVEL8_SHOW_SIGNS = false
 
 export const LEVEL8_HALF_X = 80
 export const LEVEL8_HALF_Z = 110
@@ -31,22 +44,57 @@ export const LEVEL8_CHECKPOINTS = [
   { id: 'spaza', x: 28, z: -52 },
 ]
 
-/** Corner Shell garages — not every block, only landmark T-junctions. */
-export const LEVEL8_SHELL_SPOTS = [
+/** Shell / Engen garages are switched off for now. Set true to bring them back. */
+export const LEVEL8_SHOW_FUEL_STATIONS = false
+
+const SHELL_SPOTS_ALL = [
   { id: 'north-gate', x: 18, z: 84, ry: -Math.PI / 2 },
   { id: 'clinic-t', x: 18, z: 28, ry: 0 },
   { id: 'school-t', x: -18, z: 8, ry: Math.PI / 2 },
   { id: 'home-south', x: 18, z: -98, ry: -Math.PI / 2 },
 ]
 
-/** Engen on the west side so Shell stays east. */
-export const LEVEL8_ENGEN_SPOTS = [
+const ENGEN_SPOTS_ALL = [
   { id: 'nw-gate', x: -18, z: 84, ry: Math.PI / 2 },
   { id: 'school-west', x: -18, z: -22, ry: Math.PI / 2 },
 ]
 
-/** One KFC on Chris Hani Drive — a landmark, not every corner. */
-export const LEVEL8_KFC_SPOTS = [{ id: 'hani', x: -38, z: 70, ry: Math.PI / 2 }]
+/** Corner Shell garages (empty while LEVEL8_SHOW_FUEL_STATIONS is false). */
+export const LEVEL8_SHELL_SPOTS = LEVEL8_SHOW_FUEL_STATIONS ? SHELL_SPOTS_ALL : []
+
+/** Engen garages on the west side (empty while LEVEL8_SHOW_FUEL_STATIONS is false). */
+export const LEVEL8_ENGEN_SPOTS = LEVEL8_SHOW_FUEL_STATIONS ? ENGEN_SPOTS_ALL : []
+
+/** KFC is switched off for now (its lot holds a tavern). Set true to bring it back. */
+export const LEVEL8_SHOW_KFC = false
+export const LEVEL8_KFC_SPOTS = LEVEL8_SHOW_KFC ? [{ id: 'hani', x: -40, z: 86, ry: Math.PI }] : []
+
+/**
+ * Where the clinic / school / spaza / home buildings stand. They sit beside
+ * their street facing it; the anchors (talk spots + checkpoints) stay on the
+ * road out front, within LEVEL8_INTERACT_RADIUS of the door.
+ */
+export const LEVEL8_LANDMARK_LOTS = {
+  clinic: { x: 48, z: 54, ry: Math.PI },
+  school: { x: -38, z: 7.5, ry: Math.PI },
+  spaza: { x: 28, z: -39, ry: Math.PI },
+  home: { x: -34, z: -96, ry: 0 },
+}
+
+/** Corridor shop GLBs (Muthi, Barber, Internet café …) are switched off. Set true to bring them back. */
+export const LEVEL8_SHOW_CORRIDOR_SHOPS = false
+
+/** Corridor shop GLBs on the Vilakazi Ridge pavements (index into BuildingFactory). */
+const VENDOR_SPOTS_ALL = [
+  { x: 14, z: 102, ry: -Math.PI / 2, shop: 6, label: 'Spaza' },
+  { x: -14, z: 102, ry: Math.PI / 2, shop: 7, label: 'Tuck' },
+  { x: 14, z: 54, ry: -Math.PI / 2, shop: 0, label: 'Barber' },
+  { x: -14, z: 12, ry: Math.PI / 2, shop: 5, label: 'Muthi' },
+  { x: 14, z: -28, ry: -Math.PI / 2, shop: 2, label: 'Phones' },
+  { x: -14, z: -68, ry: Math.PI / 2, shop: 4, label: 'Internet' },
+  { x: 14, z: 78, ry: -Math.PI / 2, shop: 3, label: 'Shop' },
+]
+export const LEVEL8_VENDOR_SPOTS = LEVEL8_SHOW_CORRIDOR_SHOPS ? VENDOR_SPOTS_ALL : []
 
 /**
  * Named streets the HUD and boards send you down.
@@ -60,12 +108,26 @@ export const LEVEL8_STREETS = [
   { id: 'spaza', name: 'Spaza Lane', x: 34, z: -52, w: 52, d: 12, alongZ: false, paint: true },
 ]
 
+/**
+ * Speed bumps (humps). `axis: 'z'` = across a north–south road (Vilakazi Ridge), the
+ * hump line sits at `z`; `axis: 'x'` = across an east–west street, the line sits at `x`.
+ * `w` = road width covered. Taxis slow down for these (level8People.js).
+ */
+export const LEVEL8_SPEED_BUMPS = [
+  { x: 0, z: 92, axis: 'z', w: 18 },
+  { x: 0, z: -30, axis: 'z', w: 18 },
+  { x: -30, z: 70, axis: 'x', w: 12 },
+]
+/** Hump length along the direction of travel, and height, in metres. */
+export const LEVEL8_BUMP_LENGTH = 1.9
+export const LEVEL8_BUMP_HEIGHT = 0.1
+
 export function navStreetGuide(beats) {
   if (!beats.clinic) {
-    return { street: 'Clinic Road', turn: 'EAST off Vilakazi Ridge (past Shell)' }
+    return { street: 'Clinic Road', turn: 'EAST off Vilakazi Ridge (spaza on the corner)' }
   }
   if (!beats.school) {
-    return { street: 'School Road', turn: 'WEST off Vilakazi Ridge (past Engen)' }
+    return { street: 'School Road', turn: 'WEST off Vilakazi Ridge (spaza on the corner)' }
   }
   if (!beats.crate) {
     return { street: 'Spaza Lane', turn: 'EAST off Vilakazi Ridge' }
@@ -83,19 +145,10 @@ export const LEVEL8_MAX_SOAKINGS = 3
 export const LEVEL8_SOAK_BONUS_MS = 12000
 export const LEVEL8_ALL_TIPS_BONUS_MS = 8000
 
-const HOUSE_PALETTE = [0xc45c26, 0xd9a441, 0x6b8f3c, 0xc4a574, 0x4a6fa5, 0xb85c38]
 const GRAFFITI = [
   { x: -16, z: 86, text: 'HIGH GROUND', color: '#ffe14a' },
-  { x: 18, z: 28, text: "DON'T WADE", color: '#ffffff' },
+  { x: 30, z: 30, text: "DON'T WADE", color: '#ffffff' },
   { x: -18, z: -70, text: 'STAY ON THE RIDGE', color: '#7ee0ff' },
-]
-
-const RIDGE_HOUSES = [
-  { x: 18, z: 78, nx: -1, nz: 0 },
-  { x: -18, z: 50, nx: 1, nz: 0 },
-  { x: 18, z: 8, nx: -1, nz: 0 },
-  { x: -18, z: -48, nx: 1, nz: 0 },
-  { x: 16, z: -88, nx: -1, nz: 0 },
 ]
 
 function mulberry32(seed) {
@@ -114,11 +167,11 @@ function wetGroundTexture() {
   c.width = 256
   c.height = 256
   const ctx = c.getContext('2d')
-  ctx.fillStyle = '#3d3a36'
+  ctx.fillStyle = '#7a6a54'
   ctx.fillRect(0, 0, 256, 256)
   for (let i = 0; i < 700; i++) {
-    const v = 40 + Math.random() * 50
-    ctx.fillStyle = `rgba(${v}, ${v - 4}, ${v - 10}, ${0.15 + Math.random() * 0.25})`
+    const v = 70 + Math.random() * 70
+    ctx.fillStyle = `rgba(${v + 18}, ${v + 4}, ${v - 14}, ${0.15 + Math.random() * 0.3})`
     ctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2 + Math.random() * 4)
   }
   const tex = new THREE.CanvasTexture(c)
@@ -219,23 +272,50 @@ function bakedBox(w, h, d, x, y, z, ry = 0) {
   return g
 }
 
-function overlapsReserved(x, z, hw, hd) {
-  const boxes = [
-    { x: 0, z: 96, hw: 24, hd: 18 },
-    { x: 0, z: 0, hw: 11, hd: 112 },
-    { x: 36, z: 40, hw: 30, hd: 12 },
-    { x: -36, z: -8, hw: 30, hd: 16 },
-    { x: 34, z: -52, hw: 30, hd: 14 },
-    { x: 52, z: -40, hw: 10, hd: 8 },
-    { x: -26, z: -94, hw: 16, hd: 14 },
-    { x: 70, z: 0, hw: 12, hd: 112 },
-    { x: -32, z: 70, hw: 28, hd: 10 },
-    ...LEVEL8_SHELL_SPOTS.map((s) => ({ x: s.x, z: s.z, hw: 12, hd: 12 })),
-    ...LEVEL8_ENGEN_SPOTS.map((s) => ({ x: s.x, z: s.z, hw: 12, hd: 12 })),
-    ...LEVEL8_KFC_SPOTS.map((s) => ({ x: s.x, z: s.z, hw: 12, hd: 12 })),
-  ]
-  return boxes.some(
-    (b) => Math.abs(x - b.x) < hw + b.hw && Math.abs(z - b.z) < hd + b.hd
+/** Things a roadside plot must not cover (beyond streets and flood zones). */
+const ROADSIDE_KEEP_OUT = [
+  ...LEVEL8_SHELL_SPOTS.map((s) => ({ x: s.x, z: s.z, hw: 11, hd: 11 })),
+  ...LEVEL8_ENGEN_SPOTS.map((s) => ({ x: s.x, z: s.z, hw: 11, hd: 11 })),
+  ...LEVEL8_KFC_SPOTS.map((s) => ({ x: s.x, z: s.z, hw: 11, hd: 9 })),
+  ...LEVEL8_VENDOR_SPOTS.map((s) => ({ x: s.x, z: s.z, hw: 3, hd: 4.5 })),
+  ...Object.values(LEVEL8_LANDMARK_LOTS).map((s) => ({ x: s.x, z: s.z, hw: 9, hd: 7 })),
+  ...TOWNSHIP_SPAZAS.map((s) => ({ x: s.x, z: s.z, hw: 4, hd: 4 })),
+  // GCWALI shop + forecourt + billboard posts behind it
+  ...TOWNSHIP_GCWALIS.map((g) => ({ x: g.x + Math.sin(g.ry), z: g.z, hw: 5.5, hd: 5 })),
+  { x: TOWNSHIP_TAVERN.x, z: TOWNSHIP_TAVERN.z - 1.5, hw: 6.5, hd: 6 },
+  // extra taverns: building + veranda / steps + chairs out front
+  ...TOWNSHIP_EXTRA_TAVERNS.map((t) => {
+    const quarter = Math.abs(Math.sin(t.ry)) > 0.5
+    const cx = t.x + Math.sin(t.ry) * 1.5
+    const cz = t.z + Math.cos(t.ry) * 1.5
+    return { x: cx, z: cz, hw: quarter ? 5.5 : 7.5, hd: quarter ? 6 : 5.5 }
+  }),
+  { x: LEVEL8_ANCHORS.crate.x, z: LEVEL8_ANCHORS.crate.z, hw: 4, hd: 4 },
+  { x: -26, z: -94, hw: 16, hd: 14 }, // home + the walk in from the ridge
+  { x: LEVEL8_DICE_SPOT.x - 0.6, z: LEVEL8_DICE_SPOT.z - 0.3, hw: 2.6, hd: 2.4 }, // dice game + imbawula
+  { x: LEVEL8_STALL_SPOT.x, z: LEVEL8_STALL_SPOT.z, hw: 2, hd: 2 }, // gogo's vetkoek stall
+  ...LEVEL8_NPC_SPOTS.map((s) => ({ x: s.x, z: s.z, hw: s.r, hd: s.r })), // gogos, uncles
+  ...GRAFFITI.map((g) => ({ x: g.x, z: g.z, hw: 4.5, hd: 1.5 })),
+]
+
+function plotBlocked(minX, maxX, minZ, maxZ) {
+  const hit = (b) => maxX > b.x - b.hw && minX < b.x + b.hw && maxZ > b.z - b.hd && minZ < b.z + b.hd
+  if (minX < LEVEL8_WORLD_BOUNDS.minX || maxX > LEVEL8_WORLD_BOUNDS.maxX) return true
+  if (minZ < LEVEL8_WORLD_BOUNDS.minZ || maxZ > LEVEL8_WORLD_BOUNDS.maxZ) return true
+  if (ROADSIDE_KEEP_OUT.some(hit)) return true
+  for (const s of LEVEL8_STREETS) {
+    const hw = s.w / 2 + (s.alongZ ? 2.6 : 3)
+    const hd = s.d / 2 + (s.alongZ ? 3 : 3)
+    if (hit({ x: s.x, z: s.z, hw, hd })) return true
+  }
+  // Houses may stand on the floodplain (the water rises around them), never in the canal.
+  for (const zn of LEVEL8_WATER_ZONES) {
+    if (zn.minStage > 0) continue
+    if (maxX > zn.minX && minX < zn.maxX && maxZ > zn.minZ && minZ < zn.maxZ) return true
+  }
+  // A plot never swallows a note, heart or coin.
+  return [...LEVEL8_TIP_SPOTS, ...LEVEL8_HEART_SPOTS, ...LEVEL8_COIN_SPOTS].some(
+    (p) => p.x > minX - 0.5 && p.x < maxX + 0.5 && p.z > minZ - 0.5 && p.z < maxZ + 0.5
   )
 }
 
@@ -256,7 +336,7 @@ export function buildSowetoStormCity(scene) {
   const groundTex = wetGroundTexture()
   const ground = new THREE.Mesh(
     new THREE.PlaneGeometry(LEVEL8_HALF_X * 2 + 80, LEVEL8_HALF_Z * 2 + 80),
-    new THREE.MeshStandardMaterial({ color: 0x4a463f, map: groundTex, roughness: 0.92 })
+    new THREE.MeshStandardMaterial({ color: 0xc4b6a0, map: groundTex, roughness: 0.92 })
   )
   ground.rotation.x = -Math.PI / 2
   ground.receiveShadow = true
@@ -334,12 +414,15 @@ export function buildSowetoStormCity(scene) {
         emissive: 0xffffff,
         emissiveMap: tex,
         emissiveIntensity: 0.28,
-        side: THREE.DoubleSide,
+        side: THREE.FrontSide,
       })
     )
     blade.position.set(x, 2.85, z)
     blade.rotation.y = ry
-    group.add(pole, blade)
+    // second face so the name reads correctly from both directions
+    const bladeBack = blade.clone()
+    bladeBack.rotation.y = ry + Math.PI
+    group.add(pole, blade, bladeBack)
   }
 
   const addMissionBoard = (x, z, ry, title, sub) => {
@@ -373,27 +456,31 @@ export function buildSowetoStormCity(scene) {
         emissive: 0xffffff,
         emissiveMap: tex,
         emissiveIntensity: 0.35,
-        side: THREE.DoubleSide,
+        side: THREE.FrontSide,
       })
     )
     board.position.set(x, 2.55, z)
     board.rotation.y = ry
-    group.add(post, board)
+    const boardBack = board.clone()
+    boardBack.rotation.y = ry + Math.PI
+    group.add(post, board, boardBack)
   }
 
-  addStreetBlade(12.4, 90, 0, 'VILAKAZI RIDGE')
-  addStreetBlade(-12.4, 72, Math.PI / 2, 'CHRIS HANI DRIVE')
-  addStreetBlade(12.4, 42, Math.PI / 2, 'CLINIC ROAD')
-  addStreetBlade(-12.4, -6, -Math.PI / 2, 'SCHOOL ROAD')
-  addStreetBlade(12.4, -50, Math.PI / 2, 'SPAZA LANE')
-  addStreetBlade(12.4, -80, 0, 'VILAKAZI RIDGE')
+  if (LEVEL8_SHOW_SIGNS) {
+    addStreetBlade(12.4, 90, 0, 'VILAKAZI RIDGE')
+    addStreetBlade(-12.4, 72, Math.PI / 2, 'CHRIS HANI DRIVE')
+    addStreetBlade(12.4, 42, Math.PI / 2, 'CLINIC ROAD')
+    addStreetBlade(-12.4, -6, -Math.PI / 2, 'SCHOOL ROAD')
+    addStreetBlade(12.4, -50, Math.PI / 2, 'SPAZA LANE')
+    addStreetBlade(12.4, -80, 0, 'VILAKAZI RIDGE')
 
-  addMissionBoard(12.6, 88, 0, 'TO CLINIC', 'EAST → Clinic Road')
-  addMissionBoard(-12.6, 88, 0, 'TO KFC / ENGEN', 'WEST ← Chris Hani Drive')
-  addMissionBoard(12.6, 50, 0, 'CLINIC', 'Turn EAST onto Clinic Road')
-  addMissionBoard(-12.6, 2, 0, 'SCHOOL', 'Turn WEST onto School Road')
-  addMissionBoard(12.6, -42, 0, 'SPAZA', 'Turn EAST onto Spaza Lane')
-  addMissionBoard(-12.6, -76, 0, 'HOME', 'WEST off Vilakazi Ridge')
+    addMissionBoard(12.6, 88, 0, 'TO CLINIC', 'EAST → Clinic Road')
+    addMissionBoard(-12.6, 88, 0, 'TO KFC', 'WEST ← Chris Hani Drive')
+    addMissionBoard(12.6, 50, 0, 'CLINIC', 'Turn EAST onto Clinic Road')
+    addMissionBoard(-12.6, 2, 0, 'SCHOOL', 'Turn WEST onto School Road')
+    addMissionBoard(12.6, -42, 0, 'SPAZA', 'Turn EAST onto Spaza Lane')
+    addMissionBoard(-12.6, -76, 0, 'HOME', 'WEST off Vilakazi Ridge')
+  }
 
   const fenceTex = corrugatedTexture()
   const fenceMat = new THREE.MeshStandardMaterial({
@@ -402,38 +489,7 @@ export function buildSowetoStormCity(scene) {
     metalness: 0.35,
     roughness: 0.7,
   })
-  const roofMat = new THREE.MeshStandardMaterial({
-    color: 0x6f7278,
-    map: fenceTex,
-    metalness: 0.45,
-    roughness: 0.55,
-  })
-  const houseMats = HOUSE_PALETTE.map(
-    (color) => new THREE.MeshStandardMaterial({ color, roughness: 0.9, metalness: 0.04 })
-  )
-  const doorMat = new THREE.MeshStandardMaterial({ color: 0x3a2418, roughness: 0.8 })
-  const windowMat = new THREE.MeshStandardMaterial({
-    color: 0x87c8e8,
-    emissive: 0xffc070,
-    emissiveIntensity: 0.25,
-    roughness: 0.35,
-  })
-
   const fenceGeos = []
-  const roofGeos = []
-  const houseGeos = HOUSE_PALETTE.map(() => [])
-  const doorGeos = []
-  const windowGeos = []
-
-  const addHouse = (x, z, w, d, h, pal) => {
-    houseGeos[pal].push(bakedBox(w, h, d, x, h / 2, z))
-    roofGeos.push(bakedBox(w + 0.5, 0.28, d + 0.5, x, h + 0.12, z))
-    doorGeos.push(bakedBox(1.1, 1.8, 0.12, x, 0.9, z + d / 2 + 0.04))
-    windowGeos.push(bakedBox(0.9, 0.7, 0.08, x - w * 0.28, h * 0.62, z + d / 2 + 0.05))
-    windowGeos.push(bakedBox(0.9, 0.7, 0.08, x + w * 0.28, h * 0.62, z + d / 2 + 0.05))
-    addSolid(x, z, w / 2, d / 2, h)
-  }
-
   fenceGeos.push(bakedBox(LEVEL8_HALF_X * 2 + 2, 2.6, 1, 0, 1.3, LEVEL8_HALF_Z + 0.5))
   fenceGeos.push(bakedBox(LEVEL8_HALF_X * 2 + 2, 2.6, 1, 0, 1.3, -LEVEL8_HALF_Z - 0.5))
   fenceGeos.push(bakedBox(1, 2.6, LEVEL8_HALF_Z * 2 + 2, LEVEL8_HALF_X + 0.5, 1.3, 0))
@@ -443,18 +499,211 @@ export function buildSowetoStormCity(scene) {
   addSolid(LEVEL8_HALF_X + 0.5, 0, 0.6, LEVEL8_HALF_Z + 1, 2.6)
   addSolid(-LEVEL8_HALF_X - 0.5, 0, 0.6, LEVEL8_HALF_Z + 1, 2.6)
 
-  for (let gx = -66; gx <= 50; gx += 20) {
-    for (let gz = 92; gz >= -96; gz -= 20) {
-      if (overlapsReserved(gx, gz, 7.5, 7.5)) continue
-      const w = 8 + rand() * 4
-      const d = 7 + rand() * 3.5
-      const h = 3 + rand() * 1.4
-      addHouse(gx, gz, w, d, h, (rand() * HOUSE_PALETTE.length) | 0)
-      if (rand() > 0.55) {
-        fenceGeos.push(bakedBox(w + 3.2, 1.8, 0.12, gx, 0.9, gz + d / 2 + 1.6))
-      }
+  // --- Streetscape: pavements, street lights, roadside plots, back-street houses ---
+  const streetscape = createStreetscape({ rand, addSolid })
+  const ROAD_EDGE = 9
+  const PAVE_W = 2.5
+  const sideStreets = LEVEL8_STREETS.filter((s) => !s.alongZ)
+
+  // Vilakazi Ridge pavements, broken where a side street joins.
+  for (const side of [1, -1]) {
+    const gaps = sideStreets
+      .filter((s) => Math.sign(s.x) === side)
+      .map((s) => [s.z - s.d / 2, s.z + s.d / 2])
+      .sort((a, b) => a[0] - b[0])
+    let from = LEVEL8_WORLD_BOUNDS.minZ
+    for (const [g0, g1] of [...gaps, [LEVEL8_WORLD_BOUNDS.maxZ, LEVEL8_WORLD_BOUNDS.maxZ]]) {
+      streetscape.addPavement('z', side * (ROAD_EDGE + PAVE_W / 2), from, g0, side * (ROAD_EDGE + 0.1))
+      from = g1
     }
   }
+  // Side-street pavements on both kerbs, from the ridge corner to the street end.
+  for (const s of sideStreets) {
+    const dir = Math.sign(s.x)
+    const inner = dir * (ROAD_EDGE + PAVE_W)
+    const outer = s.x + (dir * s.w) / 2
+    const [a, b] = inner < outer ? [inner, outer] : [outer, inner]
+    for (const n of [1, -1]) {
+      streetscape.addPavement('x', s.z + n * (s.d / 2 + PAVE_W / 2), a, b, s.z + n * (s.d / 2 + 0.1))
+    }
+  }
+  // Stop signs on both corners where each side street meets Vilakazi Ridge, plus a stop
+  // line and painted STOP in the approach lane (left-hand traffic: the lane on the driver's left).
+  for (const s of sideStreets) {
+    const dir = Math.sign(s.x) // +1 = street east of the ridge
+    const faceRy = dir > 0 ? Math.PI / 2 : -Math.PI / 2 // red face looks back up the street
+    for (const n of [1, -1]) {
+      streetscape.addStopSign(dir * (ROAD_EDGE + PAVE_W + 0.9), s.z + n * (s.d / 2 + 0.7), faceRy)
+    }
+    const travelRy = dir > 0 ? -Math.PI / 2 : Math.PI / 2 // traffic drives toward the ridge
+    const laneZ = s.z + (dir > 0 ? s.d / 4 : -s.d / 4)
+    streetscape.addStopMarking(dir * (ROAD_EDGE + 1.2), laneZ, travelRy, s.d / 2)
+  }
+
+  // Speed bumps with worn yellow paint.
+  for (const b of LEVEL8_SPEED_BUMPS) {
+    streetscape.addSpeedBump({ ...b, len: LEVEL8_BUMP_LENGTH, h: LEVEL8_BUMP_HEIGHT })
+  }
+
+  // Potholes: scattered down Vilakazi Ridge and the side streets; about a third hold rainwater.
+  const potholes = []
+  const tryPothole = (x, z) => {
+    if (potholes.some((p) => Math.hypot(p.x - x, p.z - z) < 5)) return
+    const onBump = (b) =>
+      b.axis === 'z'
+        ? Math.abs(z - b.z) < 3 && Math.abs(x - b.x) < b.w / 2
+        : Math.abs(x - b.x) < 3 && Math.abs(z - b.z) < b.w / 2
+    if (LEVEL8_SPEED_BUMPS.some(onBump)) return
+    potholes.push({ x, z })
+    streetscape.addPothole(x, z, 2.2 + rand() * 1.4, rand() * Math.PI * 2, rand() < 0.35)
+  }
+  for (let i = 0; i < 40 && potholes.length < 22; i++) {
+    tryPothole((rand() - 0.5) * 14, LEVEL8_WORLD_BOUNDS.minZ + 6 + rand() * (LEVEL8_HALF_Z * 2 - 14))
+  }
+  for (const s of sideStreets) {
+    for (let i = 0; i < 4; i++) {
+      const x = s.x + (rand() - 0.5) * (s.w - 10)
+      const z = s.z + (rand() - 0.5) * (s.d - 4)
+      if (Math.abs(x) > ROAD_EDGE + 3) tryPothole(x, z)
+    }
+  }
+  // Street lights on the ridge, arm reaching over the road.
+  for (const [x, z] of [[11, 98], [-11, 80], [11, 62], [-11, 44], [11, 14], [-11, -24], [11, -18], [-11, -40], [11, -66], [-11, -100]]) {
+    streetscape.addStreetLight(x, z, -Math.sign(x))
+  }
+
+  /** @type {{ minX: number, maxX: number, minZ: number, maxZ: number }[]} */
+  const plots = []
+  const tryPlot = (cx, cz, ry) => {
+    const quarter = Math.abs(Math.sin(ry)) > 0.5
+    const hx = (quarter ? LOT_DEPTH : LOT_FRONTAGE) / 2
+    const hz = (quarter ? LOT_FRONTAGE : LOT_DEPTH) / 2
+    const r = { minX: cx - hx, maxX: cx + hx, minZ: cz - hz, maxZ: cz + hz }
+    if (plotBlocked(r.minX + 0.1, r.maxX - 0.1, r.minZ + 0.1, r.maxZ - 0.1)) return false
+    if (plots.some((p) => r.maxX - 0.1 > p.minX && r.minX + 0.1 < p.maxX && r.maxZ - 0.1 > p.minZ && r.minZ + 0.1 < p.maxZ)) {
+      return false
+    }
+    plots.push(r)
+    streetscape.addLot(cx, cz, ry)
+    return true
+  }
+  /** Walk a street edge in 1 m steps and drop a plot wherever one fits (packs around obstacles). */
+  const fillRow = (from, to, place, skip = LOT_FRONTAGE - 1) => {
+    const step = Math.sign(to - from)
+    for (let c = from; step > 0 ? c <= to : c >= to; c += step) {
+      if (place(c)) c += step * skip
+    }
+  }
+  // Rows of houses facing Vilakazi Ridge (front wall 4 m back from the kerb).
+  const rowX = ROAD_EDGE + PAVE_W + 1.5 + LOT_DEPTH / 2
+  const zTop = LEVEL8_WORLD_BOUNDS.maxZ - LOT_FRONTAGE / 2
+  fillRow(zTop, -zTop, (z) => tryPlot(rowX, z, -Math.PI / 2))
+  fillRow(zTop, -zTop, (z) => tryPlot(-rowX, z, Math.PI / 2))
+  // Houses facing the side streets, beyond the ridge rows.
+  for (const s of sideStreets) {
+    const dir = Math.sign(s.x)
+    const outer = Math.abs(s.x) + s.w / 2 - LOT_FRONTAGE / 2
+    const off = s.d / 2 + PAVE_W + 0.5 + LOT_DEPTH / 2
+    const inner = rowX + LOT_DEPTH / 2 + LOT_FRONTAGE / 2
+    fillRow(inner, outer, (c) => tryPlot(dir * c, s.z + off, Math.PI))
+    fillRow(inner, outer, (c) => tryPlot(dir * c, s.z - off, 0))
+  }
+  const overlapsPlot = (x, z, hw, hd) =>
+    plots.some((p) => x + hw > p.minX && x - hw < p.maxX && z + hd > p.minZ && z - hd < p.maxZ)
+
+  // Back-street houses pack the blocks behind the roads (dense, like a real Soweto grid).
+  const backHouses = []
+  for (let gz = zTop - 6; gz >= -zTop + 6; gz -= 16) {
+    fillRow(-72, 72, (gx) => {
+      const x = gx
+      const z = gz + (rand() - 0.5) * 1.5
+      // house + front yard + fence footprint
+      const r = { minX: x - 7, maxX: x + 7, minZ: z - 6.6, maxZ: z + 9 }
+      if (plotBlocked(r.minX, r.maxX, r.minZ, r.maxZ)) return false
+      if (overlapsPlot((r.minX + r.maxX) / 2, (r.minZ + r.maxZ) / 2, 7, 7.8)) return false
+      if (backHouses.some((b) => r.maxX > b.minX && r.minX < b.maxX && r.maxZ > b.minZ && r.minZ < b.maxZ)) {
+        return false
+      }
+      backHouses.push(r)
+      const w = 7.2 + rand() * 2.6
+      const d = 6 + rand() * 2.5
+      const h = 2.8 + rand() * 0.6
+      streetscape.addBackHouse(x, z, w, d, h)
+      if (rand() > 0.6) {
+        fenceGeos.push(bakedBox(w + 3.2, 1.8, 0.12, x, 0.9, z + Math.min(d, w - 0.4) / 2 + 4.6))
+      }
+      return true
+    })
+  }
+
+  // Informal shacks fill the leftover land (the floodplain too); every 7th free spot is
+  // an illegal dumping heap instead.
+  const shacks = []
+  const MAX_SHACKS = 90
+  for (let gz = zTop - 3; gz >= -zTop + 3; gz -= 6.5) {
+    fillRow(
+      -75,
+      75,
+      (x) => {
+        if (shacks.length >= MAX_SHACKS) return false
+        const z = gz + (rand() - 0.5) * 1.2
+        const r = { minX: x - 2.9, maxX: x + 2.9, minZ: z - 2.9, maxZ: z + 2.9 }
+        if (plotBlocked(r.minX, r.maxX, r.minZ, r.maxZ)) return false
+        if (overlapsPlot(x, z, 2.9, 2.9)) return false
+        const hit = (b) => r.maxX > b.minX && r.minX < b.maxX && r.maxZ > b.minZ && r.minZ < b.maxZ
+        if (backHouses.some(hit) || shacks.some(hit)) return false
+        shacks.push(r)
+        if (shacks.length % 7 === 0) streetscape.addDumpHeap(x, z)
+        else streetscape.addShack(x, z, [0, Math.PI / 2, Math.PI, -Math.PI / 2][(rand() * 4) | 0])
+        return true
+      },
+      5.5
+    )
+  }
+
+  // Litter: gutters and pavements, side streets, shop and tavern fronts, the canal bank.
+  const ROAD_Y = 0.05
+  const PAVE_Y = 0.08
+  for (const side of [1, -1]) {
+    for (let i = 0; i < 70; i++) {
+      const z = LEVEL8_WORLD_BOUNDS.minZ + rand() * (LEVEL8_HALF_Z * 2 - 2)
+      const onPave = rand() < 0.4
+      const x = side * (onPave ? 9.3 + rand() * 2.1 : 8.1 + rand() * 0.85)
+      streetscape.addLitter(x, z, onPave ? PAVE_Y : ROAD_Y)
+    }
+  }
+  for (const s of sideStreets) {
+    const x0 = Math.min(s.x - s.w / 2, s.x + s.w / 2)
+    const len = s.w
+    for (let i = 0; i < 22; i++) {
+      const x = x0 + rand() * len
+      if (Math.abs(x) < ROAD_EDGE + 1) continue
+      const n = rand() < 0.5 ? 1 : -1
+      const onPave = rand() < 0.4
+      const z = s.z + n * (onPave ? s.d / 2 + 0.3 + rand() * 2.1 : s.d / 2 - 0.9 + rand() * 0.8)
+      streetscape.addLitter(x, z, onPave ? PAVE_Y : ROAD_Y)
+    }
+  }
+  const fronts = [
+    ...TOWNSHIP_SPAZAS,
+    ...TOWNSHIP_GCWALIS,
+    ...TOWNSHIP_EXTRA_TAVERNS,
+    TOWNSHIP_TAVERN,
+  ]
+  for (const f of fronts) {
+    const fx = Math.sin(f.ry)
+    const fz = Math.cos(f.ry)
+    for (let i = 0; i < 7; i++) {
+      const out = 2 + rand() * 2.5
+      const lat = (rand() - 0.5) * 6
+      streetscape.addLitter(f.x + fx * out + fz * lat, f.z + fz * out - fx * lat, PAVE_Y)
+    }
+  }
+  // plastic and bottles washed up along the canal bank
+  streetscape.scatterLitter(58.5, 61.8, -95, 95, 60, 0.03)
+  // the odd wrapper blowing around the yards and open ground
+  streetscape.scatterLitter(-76, 76, -106, 106, 90, 0.03)
+  streetscape.build(group)
 
   const addMerged = (geos, mat, { cast = true, receive = true } = {}) => {
     if (!geos.length) return null
@@ -467,25 +716,71 @@ export function buildSowetoStormCity(scene) {
     group.add(mesh)
     return mesh
   }
-  addMerged(fenceGeos, fenceMat)
-  addMerged(roofGeos, roofMat)
-  houseGeos.forEach((geos, i) => addMerged(geos, houseMats[i]))
-  addMerged(doorGeos, doorMat, { cast: false })
-  addMerged(windowGeos, windowMat, { cast: false })
 
+  // Shared utility lines and small wash yards add lived-in detail with few draw calls.
+  const powerPoleGeos = []
+  const powerArmGeos = []
+  const insulatorGeos = []
+  const powerlineXs = [-24, 24]
+  const powerlineZs = [55, 11, -32, -72]
+  for (const x of powerlineXs) {
+    for (const z of powerlineZs) {
+      powerPoleGeos.push(new THREE.CylinderGeometry(0.14, 0.22, 9.5, 6).translate(x, 4.75, z))
+      powerArmGeos.push(bakedBox(2.5, 0.18, 0.2, x, 9.25, z))
+      addSolid(x, z, 0.22, 0.22, 9.5)
+      for (const offset of [-0.8, 0, 0.8]) {
+        insulatorGeos.push(bakedBox(0.14, 0.3, 0.14, x + offset, 9.48, z))
+      }
+    }
+  }
+  addMerged(
+    powerPoleGeos,
+    new THREE.MeshStandardMaterial({ color: 0x59483a, roughness: 0.94 }),
+    { cast: false, receive: false }
+  )
+  addMerged(
+    powerArmGeos,
+    new THREE.MeshStandardMaterial({ color: 0x493d34, roughness: 0.9 }),
+    { cast: false, receive: false }
+  )
+  addMerged(
+    insulatorGeos,
+    new THREE.MeshStandardMaterial({ color: 0xc3b89f, roughness: 0.72 }),
+    { cast: false, receive: false }
+  )
+  for (const x of powerlineXs) {
+    const powerlineMat = new THREE.MeshStandardMaterial({ color: 0x25282a, roughness: 0.8 })
+    for (let i = 0; i < powerlineZs.length - 1; i++) {
+      const startZ = powerlineZs[i]
+      const endZ = powerlineZs[i + 1]
+      const curve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(x, 9.48, startZ),
+        new THREE.Vector3(x, 8.82, (startZ + endZ) / 2),
+        new THREE.Vector3(x, 9.48, endZ),
+      ])
+      const wire = new THREE.Mesh(
+        new THREE.TubeGeometry(curve, 8, 0.035, 4, false),
+        powerlineMat
+      )
+      wire.castShadow = false
+      wire.receiveShadow = false
+      group.add(wire)
+    }
+  }
+  addMerged(fenceGeos, fenceMat)
+
+  // Warm porch lights on a handful of the roadside houses (bulbs are baked into the houses).
   const porchLights = []
-  const porchMat = new THREE.MeshBasicMaterial({ color: 0xffe082 })
-  for (const s of RIDGE_HOUSES) {
-    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), porchMat)
-    bulb.position.set(s.x + s.nx * 0.4, 2.5, s.z + s.nz * 0.4)
-    group.add(bulb)
+  const spots = streetscape.porchSpots
+  for (let i = 0; i < Math.min(5, spots.length); i++) {
+    const s = spots[Math.floor((i * spots.length) / Math.min(5, spots.length))]
     const light = new THREE.PointLight(0xffe082, 0.55, 11, 1.5)
-    light.position.set(s.x + s.nx * 1.1, 2.3, s.z + s.nz * 1.1)
+    light.position.set(s.x, 2.3, s.z)
     group.add(light)
     porchLights.push(light)
   }
 
-  for (const g of GRAFFITI) {
+  for (const g of LEVEL8_SHOW_SIGNS ? GRAFFITI : []) {
     const slab = new THREE.Mesh(
       new THREE.BoxGeometry(8.2, 2.8, 0.28),
       new THREE.MeshStandardMaterial({ color: 0x1b1c20, roughness: 0.95 })
@@ -510,6 +805,7 @@ export function buildSowetoStormCity(scene) {
   const addLandmark = (anchor, opts) => {
     const root = new THREE.Group()
     root.position.set(anchor.x, 0, anchor.z)
+    root.rotation.y = anchor.ry ?? 0
     const body = new THREE.Mesh(
       new THREE.BoxGeometry(opts.w, opts.h, opts.d),
       new THREE.MeshStandardMaterial({ color: opts.color, roughness: 0.72 })
@@ -541,13 +837,14 @@ export function buildSowetoStormCity(scene) {
       })
     )
     sign.position.set(0, opts.h - 0.9, opts.d / 2 + 0.08)
-    root.add(sign)
+    if (LEVEL8_SHOW_SIGNS) root.add(sign)
     group.add(root)
-    addSolid(anchor.x, anchor.z, opts.w / 2, opts.d / 2, opts.h)
+    const quarter = Math.abs(Math.sin(anchor.ry ?? 0)) > 0.5
+    addSolid(anchor.x, anchor.z, (quarter ? opts.d : opts.w) / 2, (quarter ? opts.w : opts.d) / 2, opts.h)
     return { root, tex }
   }
 
-  const clinic = addLandmark(LEVEL8_ANCHORS.clinic, {
+  const clinic = addLandmark(LEVEL8_LANDMARK_LOTS.clinic, {
     w: 14,
     h: 4.2,
     d: 10,
@@ -568,7 +865,7 @@ export function buildSowetoStormCity(scene) {
   crossH.position.set(-4.2, 2.4, 5.08)
   clinic.root.add(crossV, crossH)
 
-  addLandmark(LEVEL8_ANCHORS.school, {
+  addLandmark(LEVEL8_LANDMARK_LOTS.school, {
     w: 16,
     h: 4.4,
     d: 11,
@@ -579,7 +876,7 @@ export function buildSowetoStormCity(scene) {
     signFg: '#fff59d',
   })
 
-  addLandmark(LEVEL8_ANCHORS.spaza, {
+  addLandmark(LEVEL8_LANDMARK_LOTS.spaza, {
     w: 9,
     h: 3.6,
     d: 8,
@@ -590,7 +887,7 @@ export function buildSowetoStormCity(scene) {
     signFg: '#fff8e1',
   })
 
-  const home = addLandmark(LEVEL8_ANCHORS.home, {
+  const home = addLandmark(LEVEL8_LANDMARK_LOTS.home, {
     w: 11,
     h: 4,
     d: 9,
@@ -615,7 +912,7 @@ export function buildSowetoStormCity(scene) {
   )
   homeBeacon.rotation.x = -Math.PI / 2
   homeBeacon.position.y = 0.07
-  home.root.add(homeBeacon)
+  if (!LEVEL8_FREE_ROAM) home.root.add(homeBeacon)
 
   const crateGroup = new THREE.Group()
   crateGroup.position.set(LEVEL8_ANCHORS.crate.x, 0.45, LEVEL8_ANCHORS.crate.z)
@@ -628,7 +925,7 @@ export function buildSowetoStormCity(scene) {
   const crateGlow = new THREE.PointLight(0xffcc66, 0.5, 6, 2)
   crateGlow.position.y = 0.5
   crateGroup.add(crateGlow)
-  group.add(crateGroup)
+  if (!LEVEL8_FREE_ROAM) group.add(crateGroup)
 
   const waterTex = waterTexture()
   const waterMat = new THREE.MeshStandardMaterial({
@@ -716,7 +1013,7 @@ export function buildSowetoStormCity(scene) {
     )
     mesh.rotation.x = -Math.PI / 2
     mesh.position.set(cp.x, 0.06, cp.z)
-    group.add(mesh)
+    if (!LEVEL8_FREE_ROAM) group.add(mesh)
     checkpointRings.set(cp.id, { mesh, target: 0.3 })
   }
 

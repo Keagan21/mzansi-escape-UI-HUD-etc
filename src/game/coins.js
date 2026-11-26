@@ -246,6 +246,52 @@ export function createEmptyCokeCollectibleMeshes() {
   }
 }
 
+export function createFallbackCokeCollectibleTemplate() {
+  const bottle = new THREE.Group()
+  const glass = new THREE.MeshStandardMaterial({
+    color: 0xc52c32,
+    roughness: 0.5,
+  })
+  const label = new THREE.MeshStandardMaterial({
+    color: 0xf1eee4,
+    roughness: 0.65,
+  })
+  const cap = new THREE.MeshStandardMaterial({
+    color: 0x8f1c23,
+    roughness: 0.6,
+  })
+
+  const body = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.13, 0.14, 0.44, 8),
+    glass
+  )
+  body.position.y = 0.28
+  const shoulder = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.07, 0.13, 0.15, 8),
+    glass
+  )
+  shoulder.position.y = 0.575
+  const neck = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.055, 0.07, 0.15, 8),
+    glass
+  )
+  neck.position.y = 0.72
+  const labelBand = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.132, 0.132, 0.13, 8),
+    label
+  )
+  labelBand.position.y = 0.31
+  const capMesh = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.06, 0.06, 0.07, 8),
+    cap
+  )
+  capMesh.position.y = 0.83
+
+  bottle.add(body, shoulder, neck, labelBand, capMesh)
+  bottle.userData.floatHalfY = 0.445
+  return bottle
+}
+
 export function disposeCoinMeshes(coinMeshes) {
   if (coinMeshes.instances?.length) {
     for (const bottle of coinMeshes.instances) {

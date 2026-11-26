@@ -253,3 +253,169 @@ export function retargetClipToBones(clip, skeleton) {
   }
   return new THREE.AnimationClip(clip.name || 'run', clip.duration, tracks)
 }
+
+/** Weak link from a loaded clip to the scene it was authored on (for world retarget). */
+const clipSourceRoots = new WeakMap()
+
+/**
+ * Remember which loaded scene a clip belongs to so {@link retargetClipWorldSpace}
+ * can sample it on its own skeleton.
+ * @param {THREE.AnimationClip | null | undefined} clip
+ * @param {THREE.Object3D} root
+ */
+export function setClipSourceRoot(clip, root) {
+  if (clip && root) clipSourceRoots.set(clip, root)
+}
+
+/** @param {THREE.AnimationClip | null | undefined} clip */
+export function getClipSourceRoot(clip) {
+  return clip ? clipSourceRoots.get(clip) ?? null : null
+}
+
+/**
+ * Retarget a clip between skeletons whose bones share Mixamo-style names but
+ * have different rest orientations (e.g. a Blender-built A-pose rig vs a
+ * Mixamo T-pose). The clip is sampled on its source skeleton; each bone's
+ * root-relative rotation away from rest is transferred onto the target, after
+ * first aligning the target bone's rest direction with the source bone's.
+ * Hips position tracks are not transferred (root motion stays in place).
+ *
+ * @param {THREE.AnimationClip} clip
+ * @param {THREE.Object3D} sourceRoot scene the clip was authored on
+ * @param {THREE.Object3D} targetRoot character to drive
+ * @param {{ fps?: number }} [opts]
+ * @returns {THREE.AnimationClip}
+ */
+export function retargetClipWorldSpace(clip, sourceRoot, targetRoot, opts = {}) {
+  const fps = opts.fps ?? 30
+  const name = clip?.name || 'loco'
+  if (!clip || !sourceRoot || !targetRoot) {
+    return new THREE.AnimationClip(name, clip?.duration ?? 0, [])
+  }
+
+  /** @type {Map<string, THREE.Object3D>} */
+  const srcByKey = new Map()
+  sourceRoot.traverse((o) => {
+    if (!o.name || o.isMesh || o.isCamera || o.isLight || o === sourceRoot) return
+    const k = canonicalBoneKey(o.name)
+    if (k && !srcByKey.has(k)) srcByKey.set(k, o)
+  })
+  /** @type {THREE.Bone[]} target bones in parent-first order */
+  const tgtBones = collectSceneBones(targetRoot)
+  const tgtSet = new Set(tgtBones)
+  const pairs = tgtBones
+    .map((b) => ({ bone: b, key: canonicalBoneKey(b.name) }))
+    .map((p) => ({ ...p, src: srcByKey.get(p.key) ?? null }))
+
+  const rootRelQ = (root, o, out) => {
+    const rq = root.getWorldQuaternion(new THREE.Quaternion()).invert()
+    return out.copy(rq).multiply(o.getWorldQuaternion(new THREE.Quaternion()))
+  }
+  const rootRelPos = (root, o) => {
+    const p = o.getWorldPosition(new THREE.Vector3())
+    return root.worldToLocal(p)
+  }
+
+  // Source rest (bind) pose snapshot so we can restore after sampling.
+  const srcRestLocal = new Map()
+  for (const o of srcByKey.values()) {
+    srcRestLocal.set(o, { q: o.quaternion.clone(), p: o.position.clone() })
+  }
+  sourceRoot.updateMatrixWorld(true)
+  targetRoot.updateMatrixWorld(true)
+
+  const firstMappedChild = (bone) =>
+    bone.children.find(
+      (c) => c.isBone && srcByKey.has(canonicalBoneKey(c.name))
+    ) ?? null
+
+  for (const p of pairs) {
+    p.tgtRestLocal = p.bone.quaternion.clone()
+    p.tgtRestWorld = rootRelQ(targetRoot, p.bone, new THREE.Quaternion())
+    p.align = new THREE.Quaternion()
+    if (!p.src) continue
+    p.srcRestWorldInv = rootRelQ(sourceRoot, p.src, new THREE.Quaternion()).invert()
+    const child = firstMappedChild(p.bone)
+    const srcChild = child ? srcByKey.get(canonicalBoneKey(child.name)) : null
+    if (child && srcChild) {
+      const dt = rootRelPos(targetRoot, child).sub(rootRelPos(targetRoot, p.bone))
+      const ds = rootRelPos(sourceRoot, srcChild).sub(rootRelPos(sourceRoot, p.src))
+      if (dt.lengthSq() > 1e-10 && ds.lengthSq() > 1e-10) {
+        p.align.setFromUnitVectors(dt.normalize(), ds.normalize())
+      }
+    }
+  }
+
+  // Parent rest frames for target bones whose parent is not a bone (armature).
+  const parentStaticWorld = new Map()
+  for (const p of pairs) {
+    const par = p.bone.parent
+    if (par && !tgtSet.has(par)) {
+      parentStaticWorld.set(p.bone, rootRelQ(targetRoot, par, new THREE.Quaternion()))
+    }
+  }
+
+  const mixer = new THREE.AnimationMixer(sourceRoot)
+  const action = mixer.clipAction(clip)
+  action.play()
+
+  const duration = Math.max(clip.duration, 1 / fps)
+  const frames = Math.max(2, Math.round(duration * fps) + 1)
+  const times = new Float32Array(frames)
+  const valuesByBone = new Map(pairs.map((p) => [p.bone, new Float32Array(frames * 4)]))
+  /** @type {Map<THREE.Object3D, THREE.Quaternion>} */
+  const worldNow = new Map()
+  const tmp = new THREE.Quaternion()
+  const local = new THREE.Quaternion()
+
+  for (let f = 0; f < frames; f++) {
+    const t = (f / (frames - 1)) * duration
+    times[f] = t
+    mixer.setTime(t)
+    sourceRoot.updateMatrixWorld(true)
+    worldNow.clear()
+    for (const p of pairs) {
+      const parentWorld =
+        worldNow.get(p.bone.parent) ??
+        parentStaticWorld.get(p.bone) ??
+        new THREE.Quaternion()
+      let world
+      if (p.src) {
+        // delta = srcNow * srcRest^-1 ; target = delta * align * tgtRest
+        world = rootRelQ(sourceRoot, p.src, new THREE.Quaternion())
+          .multiply(p.srcRestWorldInv)
+          .multiply(p.align)
+          .multiply(p.tgtRestWorld)
+      } else {
+        world = parentWorld.clone().multiply(p.tgtRestLocal)
+      }
+      worldNow.set(p.bone, world)
+      local.copy(tmp.copy(parentWorld).invert()).multiply(world).normalize()
+      const arr = valuesByBone.get(p.bone)
+      arr[f * 4] = local.x
+      arr[f * 4 + 1] = local.y
+      arr[f * 4 + 2] = local.z
+      arr[f * 4 + 3] = local.w
+    }
+  }
+
+  action.stop()
+  mixer.uncacheRoot(sourceRoot)
+  for (const [o, r] of srcRestLocal) {
+    o.quaternion.copy(r.q)
+    o.position.copy(r.p)
+  }
+  sourceRoot.updateMatrixWorld(true)
+
+  const tracks = pairs
+    .filter((p) => p.src)
+    .map(
+      (p) =>
+        new THREE.QuaternionKeyframeTrack(
+          `${p.bone.name}.quaternion`,
+          times,
+          valuesByBone.get(p.bone)
+        )
+    )
+  return new THREE.AnimationClip(name, duration, tracks)
+}

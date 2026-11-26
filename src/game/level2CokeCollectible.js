@@ -22,6 +22,12 @@ export function createCokeCollectibleAssetLoader(handlers = {}) {
   const loader = new GLTFLoader()
   const dracoLoader = new DRACOLoader()
   dracoLoader.setDecoderPath(DRACO_DECODER)
+  if (
+    typeof window !== 'undefined' &&
+    window.matchMedia('(pointer: coarse)').matches
+  ) {
+    dracoLoader.setWorkerLimit(1)
+  }
   loader.setDRACOLoader(dracoLoader)
 
   const ensureLoaded = () => {

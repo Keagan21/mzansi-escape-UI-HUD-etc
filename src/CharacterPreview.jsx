@@ -10,6 +10,7 @@ import {
   retargetClipToBones,
   pickRunClip,
   stripHipRootMotion,
+  retargetClipWorldSpace,
 } from './mixamoAnimation.js'
 
 /** Pack run cycle (same as in-game). */
@@ -90,6 +91,7 @@ export function CharacterPreview({
   runAnimUrl = DEFAULT_RUN_ANIM,
   previewKind = 'character',
   animateRun = true,
+  retarget,
   className = '',
 }) {
   const wrapRef = useRef(null)
@@ -163,13 +165,14 @@ export function CharacterPreview({
 
     const tryWireRun = (root) => {
       const url = runAnimUrl || DEFAULT_RUN_ANIM
-      const onClip = (clip) => {
+      const onClip = (clip, sourceRoot) => {
         if (cancelled || !root || !currentRoot) return
         const sm = findFirstSkinnedMesh(root)
         if (!clip || !sm?.skeleton) return
-        const retargeted = stripHipRootMotion(
-          retargetClipToBones(clip, sm.skeleton)
-        )
+        const retargeted =
+          retarget === 'world' && sourceRoot
+            ? retargetClipWorldSpace(clip, sourceRoot, root)
+            : stripHipRootMotion(retargetClipToBones(clip, sm.skeleton))
         if (retargeted.tracks.length === 0) {
           if (import.meta.env.DEV) {
             console.warn(
@@ -193,7 +196,7 @@ export function CharacterPreview({
       if (/\.fbx$/i.test(url)) {
         fbxLoader.load(
           url,
-          (g) => onClip(pickRunClip(g.animations)),
+          (g) => onClip(pickRunClip(g.animations), g),
           undefined,
           (err) => {
             if (import.meta.env.DEV)
@@ -203,7 +206,7 @@ export function CharacterPreview({
       } else {
         gltfLoader.load(
           url,
-          (gltf) => onClip(pickRunClip(gltf.animations)),
+          (gltf) => onClip(pickRunClip(gltf.animations), gltf.scene),
           undefined,
           (err) => {
             if (import.meta.env.DEV)
@@ -302,7 +305,7 @@ export function CharacterPreview({
         wrap.removeChild(renderer.domElement)
       }
     }
-  }, [modelUrl, format, skinUrl, runAnimUrl, previewKind, animateRun])
+  }, [modelUrl, format, skinUrl, runAnimUrl, previewKind, animateRun, retarget])
 
   return <div className={combinedClass} ref={wrapRef} />
 }

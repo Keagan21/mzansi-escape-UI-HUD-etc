@@ -12,7 +12,6 @@ const BUILDING_URLS = [
   '/SpazaShop.glb',
   '/TuckShop.glb',
 ]
-
 const loader = new GLTFLoader()
 const dracoLoader = new DRACOLoader()
 dracoLoader.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/')

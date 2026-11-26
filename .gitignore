@@ -33,6 +33,8 @@ public/*
 !public/game audio/**
 !public/Level8Assets/
 !public/Level8Assets/**
+!public/optimizedAssets/
+!public/optimizedAssets/**
 !public/*.glb
 !public/*.svg
 !public/*.html

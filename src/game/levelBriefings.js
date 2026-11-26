@@ -2,6 +2,17 @@
 
 import { LEVEL3_BUS_FARE } from './level3Coins.js'
 import { getLevelConfig } from './levels.js'
+import { LEVEL8_FREE_ROAM } from './level8City.js'
+
+/** Level 8 briefing while the level is in free-roam design mode (no tasks). */
+const LEVEL8_FREE_ROAM_BRIEFING = {
+  title: 'Soweto — Free Roam',
+  setting: 'Soweto, a stormy afternoon in the kasi',
+  goal: 'No tasks for now. Walk the streets and explore the township.',
+  avoid: 'Taxis and the bread truck will bump you out of the way. Flood water only slows you down.',
+  collect: 'Nothing to collect yet.',
+  controls: 'W A S D: move (camera follows behind you) · Shift: sprint · P or Esc: pause',
+}
 
 /**
  * @typedef {{
@@ -23,7 +34,7 @@ const BRIEFINGS = {
     avoid: 'Oncoming taxis end the run. Dark patches are potholes — walking through them slows you, so jump over them.',
     collect: 'Grab rand coins along the road. They go into your store wallet.',
     controls:
-      'W / S or arrows: forward and back (or enable Auto-forward in Options) · A / D: change lanes · Space: jump · swipe down to roll · P or Esc: pause',
+      'W / S or arrows: forward and back (or enable Auto-forward in Options) · A / D: change lanes · Space: jump · X or swipe down: roll · P or Esc: pause',
   },
   2: {
     title: 'City drive',
@@ -85,7 +96,7 @@ const BRIEFINGS = {
 
 /** @param {number} levelNumber */
 export function getLevelBriefing(levelNumber) {
-  const briefing = BRIEFINGS[levelNumber]
+  const briefing = levelNumber === 8 && LEVEL8_FREE_ROAM ? LEVEL8_FREE_ROAM_BRIEFING : BRIEFINGS[levelNumber]
   if (!briefing) return null
   const config = getLevelConfig(levelNumber)
   return {

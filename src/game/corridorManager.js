@@ -9,27 +9,36 @@ import {
   ROAD_W,
   STATIC_SHADOW_ACTIVE_RANGE,
 } from './gameConstants.js'
-import { CORRIDOR_BILLBOARD_ADS, createBillboard } from './level3Billboards.js'
+import { createMobileLevel2Shop } from './mobileLevel2Scenery.js'
 import { disposeObject3D } from './threeDispose.js'
 
-function createCorridorSegment(side, materials, laneWidth, theme, billboardAd) {
+function createCorridorSegment(
+  side,
+  materials,
+  laneWidth,
+  theme,
+  proceduralShops,
+  segmentIndex
+) {
   const segment = new THREE.Group()
   const sideSign = side < 0 ? -1 : 1
   const buildingX = sideSign * (laneWidth * 1.5 + 4)
   const poleX = sideSign * (Math.abs(buildingX) - 3)
   const secondaryBuildingOffsetZ = 7
   const shadowMeshes = []
-  /** @type {THREE.Mesh[]} */
-  const billboardPanels = []
 
-  const primaryBuilding = getRandomBuilding(theme)
+  const primaryBuilding = proceduralShops
+    ? createMobileLevel2Shop(sideSign, segmentIndex)
+    : getRandomBuilding(theme)
   primaryBuilding.position.set(buildingX, 0, 0)
   primaryBuilding.traverse((obj) => {
     if (obj.isMesh) shadowMeshes.push(obj)
   })
   segment.add(primaryBuilding)
 
-  const secondaryBuilding = getRandomBuilding(theme)
+  const secondaryBuilding = proceduralShops
+    ? createMobileLevel2Shop(sideSign, segmentIndex + 1)
+    : getRandomBuilding(theme)
   secondaryBuilding.position.set(buildingX, 0, secondaryBuildingOffsetZ)
   secondaryBuilding.traverse((obj) => {
     if (obj.isMesh) shadowMeshes.push(obj)
@@ -64,24 +73,20 @@ function createCorridorSegment(side, materials, laneWidth, theme, billboardAd) {
   )
   segment.add(wire)
 
-  if (billboardAd) {
-    const board = createBillboard(billboardAd, { variant: 'roadside', lights: false, emissive: 0.48 })
-    // Angle toward oncoming traffic so the face reads down the corridor,
-    // instead of sitting edge-on to the chase camera.
-    board.position.set(sideSign * (ROAD_W / 2 + 1.65), 0, 3.5)
-    board.rotation.y = sideSign > 0 ? -Math.PI / 2 + 0.9 : Math.PI / 2 - 0.9
-    segment.add(board)
-    const panel = board.userData.billboardPanel
-    if (panel) billboardPanels.push(panel)
-  }
-
   segment.userData.shadowMeshes = shadowMeshes
-  segment.userData.billboardPanels = billboardPanels
   segment.userData.shadowsEnabled = true
   return segment
 }
 
-export function createCorridorManager(scene, materials, theme = 'soweto') {
+export function createCorridorManager(
+  scene,
+  materials,
+  theme = 'soweto',
+  {
+    segmentCount = CORRIDOR_SEGMENTS_PER_SIDE,
+    proceduralShops = false,
+  } = {}
+) {
   const laneWidth = Math.abs(LANES[1] - LANES[0])
   const group = new THREE.Group()
   scene.add(group)
@@ -92,19 +97,21 @@ export function createCorridorManager(scene, materials, theme = 'soweto') {
   }
 
   const initialZs = []
-  for (let i = 0; i < CORRIDOR_SEGMENTS_PER_SIDE; i++) {
+  for (let i = 0; i < segmentCount; i++) {
     if (i < 4) initialZs.push(-i * CORRIDOR_SEGMENT_LEN)
     else initialZs.push((i - 3) * CORRIDOR_SEGMENT_LEN)
   }
 
   const setupSide = (target) => {
-    for (let i = 0; i < CORRIDOR_SEGMENTS_PER_SIDE; i++) {
-      const adOffset = target.side < 0 ? 0 : 6
-      const ad =
-        i % 2 === 1
-          ? CORRIDOR_BILLBOARD_ADS[(i + adOffset) % CORRIDOR_BILLBOARD_ADS.length]
-          : null
-      const seg = createCorridorSegment(target.side, materials, laneWidth, theme, ad)
+    for (let i = 0; i < segmentCount; i++) {
+      const seg = createCorridorSegment(
+        target.side,
+        materials,
+        laneWidth,
+        theme,
+        proceduralShops,
+        i * 2
+      )
       seg.position.z = initialZs[i]
       group.add(seg)
       target.segments.push(seg)
@@ -155,7 +162,7 @@ export function createCorridorManager(scene, materials, theme = 'soweto') {
     laneWidth,
     roadEdgeX: ROAD_W / 2,
     reset() {
-      for (let i = 0; i < CORRIDOR_SEGMENTS_PER_SIDE; i++) {
+      for (let i = 0; i < segmentCount; i++) {
         sideData.left.segments[i].position.z = initialZs[i]
         sideData.right.segments[i].position.z = initialZs[i]
       }

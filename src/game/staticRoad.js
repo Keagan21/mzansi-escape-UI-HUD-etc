@@ -9,7 +9,6 @@ import {
   ROAD_W,
 } from './gameConstants.js'
 import { buildNextLevelSign } from './roadSign.js'
-import { buildBillboards, CORRIDOR_BILLBOARD_ADS } from './level3Billboards.js'
 
 export function buildStaticRoad(group, m) {
   const y = 0
@@ -101,26 +100,4 @@ export function buildStaticRoad(group, m) {
   const signWorldZ = LEVEL_END_Z + 28
   const signLocalZ = signWorldZ + ROAD_LEN / 2
   buildNextLevelSign(group, { localZ: signLocalZ, side: 1, text: 'Next Level 2' })
-
-  // Tall ads on the grass behind the shop line so they read over rooftops
-  // as the player runs / drives the full 2 km corridor.
-  const highwayX = ROAD_W / 2 + 9.2
-  /** @type {{ x: number, z: number, rotationY: number }[]} */
-  const highwaySpots = []
-  let boardI = 0
-  for (let worldZ = -48; worldZ > LEVEL_END_Z + 60; worldZ -= 150) {
-    const side = boardI % 2 === 0 ? 1 : -1
-    highwaySpots.push({
-      x: side * highwayX,
-      z: worldZ + ROAD_LEN / 2,
-      rotationY: 0,
-    })
-    boardI += 1
-  }
-  const roadBillboards = buildBillboards(group, highwaySpots, CORRIDOR_BILLBOARD_ADS, {
-    name: 'road-billboards',
-    variant: 'city',
-    emissive: 0.5,
-  })
-  group.userData.roadBillboards = roadBillboards
 }

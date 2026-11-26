@@ -2,17 +2,10 @@
 
 import * as THREE from 'three'
 import {
-  BLOCK,
-  STREET_W,
   buildCapeTownNightCity,
   LEVEL5_ANCHORS,
   LEVEL5_WORLD_BOUND,
 } from './level5City.js'
-import {
-  buildBillboards,
-  LEVEL5_BILLBOARD_ADS,
-  spotsFromPlan,
-} from './level3Billboards.js'
 import {
   buildLevel5BatteryData,
   collectLevel5BatteriesNearPlayer,
@@ -132,28 +125,6 @@ export function createLevel5Session(deps) {
 
   void preloadCapeTownStadium()
   const city = buildCapeTownNightCity(scene)
-  const billboards = buildBillboards(
-    city.group,
-    spotsFromPlan(BLOCK, STREET_W, [
-      ['ns', 0, 0, 1],
-      ['ns', 0, -1, -1],
-      ['ew', 2, 0, 1],
-      ['ns', 2, -2, 1],
-      ['ew', -1, 2, -1],
-      ['ns', -2, -2, -1],
-      ['ew', -3, -2, 1],
-      ['ns', 3, -3, -1],
-      ['ew', -4, 2, 1],
-      ['ns', -2, 2, 1],
-      ['ew', 2, -3, -1],
-      ['ns', 1, 1, -1],
-      ['ew', 0, -2, 1],
-      ['ns', -1, 2, -1],
-    ]),
-    LEVEL5_BILLBOARD_ADS,
-    { name: 'level5-billboards', emissive: 0.85 }
-  )
-  city.colliders.push(...billboards.colliders)
   const batteryData = buildLevel5BatteryData()
   const batteryMeshes = createLevel5BatteryMeshes(batteryData)
   city.group.add(batteryMeshes.group)
@@ -981,7 +952,6 @@ export function createLevel5Session(deps) {
     }
     cables.update(dt)
     generator.update(dt)
-    billboards.update(dt)
 
     let prompt = ''
     if (puzzleView === 'circuit' && !node1Fixed) {
@@ -1021,7 +991,6 @@ export function createLevel5Session(deps) {
     circuit.dispose()
     cables.dispose()
     generator.dispose()
-    billboards.dispose()
     tableMountain.dispose()
     city.dispose()
     camera.remove(torch)

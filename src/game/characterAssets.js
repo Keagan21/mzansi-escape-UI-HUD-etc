@@ -1,9 +1,6 @@
 // characterAssets.js — Model URLs, Kenney skins, playable character list (CHARACTERS).
 
-export const TAXI_MODEL = new URL(
-  '../../8d8851a240ed463a8803ab59f2097bb5.glb',
-  import.meta.url
-).href
+export const TAXI_MODEL = '/optimizedAssets/taxi.glb'
 
 /** Kenney “Animated Characters Protagonists” (CC0) — one rig + skins + pack run animation. */
 export const KENNEY_CHAR_URL = new URL(
@@ -35,7 +32,9 @@ export const KENNEY_SKINS = {
 
 /**
  * Playable characters: Kenney TestCharacter pack (FBX + skin) and Mixamo GLBs.
- * @typedef {{ id: string, label: string, url: string, format?: 'gltf' | 'fbx', runAnimUrl?: string, skinUrl?: string }} CharacterDef
+ * `retarget: 'world'` is for rigs that use Mixamo bone names but their own rest
+ * pose (e.g. Blender-built, A-pose); clips are retargeted in world space.
+ * @typedef {{ id: string, label: string, url: string, format?: 'gltf' | 'fbx', runAnimUrl?: string, skinUrl?: string, retarget?: 'world' }} CharacterDef
  */
 export const CHARACTERS = [
   {
@@ -90,6 +89,15 @@ export const CHARACTERS = [
     format: 'gltf',
     url: '/media/players/Micheale.glb',
     runAnimUrl: '/media/players/Micheale.glb',
+  },
+  {
+    // Source: Characters/Level8Assets/Character.glb (Blender rig, no clips of its own).
+    id: 'mzansi-hoodie',
+    label: 'Mzansi Hoodie',
+    format: 'gltf',
+    url: '/media/players/MzansiHoodie.glb',
+    runAnimUrl: '/media/players/Micheale.glb',
+    retarget: 'world',
   },
   {
     id: 'mousy',

@@ -9,7 +9,7 @@ import {
 
 export const UNLOCK_COST = 40
 
-export const FREE_CHARACTER_IDS = ['test-skater-m', 'test-skater-f']
+export const FREE_CHARACTER_IDS = ['test-skater-m', 'test-skater-f', 'mzansi-hoodie']
 export const FREE_CAR_IDS = ['polo']
 export const PAID_CHARACTER_IDS = [
   'test-criminal',

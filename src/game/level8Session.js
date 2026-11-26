@@ -7,6 +7,7 @@ import {
   LEVEL8_ALL_TIPS_BONUS_MS,
   LEVEL8_ANCHORS,
   LEVEL8_CHECKPOINTS,
+  LEVEL8_FREE_ROAM,
   LEVEL8_MAX_SOAKINGS,
   LEVEL8_SOAK_BONUS_MS,
   LEVEL8_WIN_RADIUS,
@@ -50,7 +51,7 @@ import {
 import { createLevel8People } from './level8People.js'
 import { createLevel8Decor } from './level8Decor.js'
 import { createLevel8Ambient } from './level8Ambient.js'
-import { buildBillboards, LEVEL8_BILLBOARD_ADS } from './level3Billboards.js'
+import { createLevel8Township } from './level8Township.js'
 import { playCoinPickup, playIncorrectBuzzer, playLevelComplete } from './gameAudio.js'
 import { sanitizeStoredBest, submitBestScore } from './scores.js'
 import { levelHighScoreKey } from './storageKeys.js'
@@ -66,9 +67,12 @@ export const LEVEL8_GAME_OVER_COPY = 'The water took you. Get to high ground nex
 export const LEVEL8_TAXI_FAIL_COPY = 'A taxi knocked you down. The mission is over.'
 export const LEVEL8_NO_COMBAT_COPY = "You can't punch a flood."
 
+/** NPC speech text (call-outs, E to talk, taxi / truck warnings). Off for now — set true to bring it back. */
+export const LEVEL8_SHOW_DIALOGUE = false
+
 export const LEVEL8_NAVIGATOR = {
-  spawn: 'Take Vilakazi Ridge south, then turn EAST onto Clinic Road (Shell on the corner).',
-  clinic: 'Back onto Vilakazi Ridge, then WEST on School Road (Engen on the corner).',
+  spawn: 'Take Vilakazi Ridge south, then turn EAST onto Clinic Road (spaza on the corner).',
+  clinic: 'Back onto Vilakazi Ridge, then WEST on School Road (spaza on the corner).',
   school: 'South on Vilakazi Ridge, then EAST onto Spaza Lane.',
   spaza: 'Crate’s dry. Stay on Spaza Lane, then Vilakazi Ridge south to Home.',
   crate: 'Got the crate. Follow Spaza Lane back to the shop.',
@@ -77,10 +81,11 @@ export const LEVEL8_NAVIGATOR = {
   soak2: "One more soaking and you’re done. High ground only — Vilakazi Ridge.",
   nearWater: 'Current. Step back onto the named street.',
   win: 'You made it. The house is above the waterline.',
+  freeRoam: 'Free roam — explore the kasi.',
 }
 
-const CAM_OFFSET = new THREE.Vector3(0, 5.8, 11)
-const CAM_TARGET_OFFSET = new THREE.Vector3(0, 1.7, 0)
+const CAM_OFFSET = new THREE.Vector3(0, 5.8, 12.5)
+const CAM_TARGET_OFFSET = new THREE.Vector3(0, 2.8, 0)
 const CAM_LERP = 0.12
 const GRACE_AFTER_RESPAWN = 1.4
 const CHECKPOINT_FLASH_MS = 2200
@@ -97,14 +102,6 @@ const PLAYER_START = {
   z: LEVEL8_ANCHORS.spawn.z,
 }
 
-const BILLBOARD_SPOTS = [
-  { x: -13.6, z: 106, rotationY: 0.06 },
-  { x: 13.6, z: 58, rotationY: -0.06 },
-  { x: 13.6, z: 22, rotationY: -0.06 },
-  { x: -13.6, z: 18, rotationY: 0.06 },
-  { x: 13.6, z: -22, rotationY: -0.06 },
-  { x: -13.6, z: -88, rotationY: 0.06 },
-]
 
 /**
  * @param {{
@@ -145,21 +142,25 @@ export function createLevel8Session(deps) {
   } = deps
 
   void camera
-  void renderer
   void recordBaselineRef
 
   const city = buildSowetoStormCity(scene)
-  const billboards = buildBillboards(city.group, BILLBOARD_SPOTS, LEVEL8_BILLBOARD_ADS, {
-    name: 'level8-billboards',
-    variant: 'roadside',
-    emissive: 0.5,
-  })
-  city.colliders.push(...billboards.colliders)
+  const mobileMode = window.matchMedia('(pointer: coarse)').matches
   const people = createLevel8People(city.group, {
     addCollider: (c) => city.colliders.push(c),
+    mobileMode,
   })
-  const decor = createLevel8Decor(city.group, city.colliders)
+  const decor = createLevel8Decor(city.group, city.colliders, {
+    loadDetailedModels: !mobileMode,
+    loadFuelStationModels: true,
+  })
   const ambient = createLevel8Ambient()
+  const township = createLevel8Township(city.group, city.colliders)
+  let truckWarnUntil = 0
+  /** Filmic tone mapping for Level 8 only: softer highlights, less "toy" colour. */
+  const LEVEL8_FILMIC = true
+  const LEVEL8_EXPOSURE = 1.2
+  let savedToneMapping = null
   const tipData = buildLevel8TipData()
   const tipMeshes = createLevel8TipMeshes(tipData)
   city.group.add(tipMeshes.group)
@@ -169,6 +170,10 @@ export function createLevel8Session(deps) {
   const heartData = buildLevel8HeartData()
   const heartMeshes = createLevel8HeartMeshes(heartData)
   city.group.add(heartMeshes.group)
+  // Free roam: no notes, coins or hearts on the streets.
+  tipMeshes.group.visible = !LEVEL8_FREE_ROAM
+  coinMeshes.group.visible = !LEVEL8_FREE_ROAM
+  heartMeshes.group.visible = !LEVEL8_FREE_ROAM
   const navArrow = createNavArrow(city.group, { color: 0x7ee0ff })
   const beats = createLevel8Beats()
   const soak = createSoakTracker()
@@ -245,6 +250,7 @@ export function createLevel8Session(deps) {
   }
 
   const showPrompt = (text, holdMs = PROMPT_HOLD_MS) => {
+    if (LEVEL8_FREE_ROAM && !LEVEL8_SHOW_DIALOGUE) return
     timedPrompt = { text, until: performance.now() + holdMs }
   }
 
@@ -268,6 +274,7 @@ export function createLevel8Session(deps) {
   }
 
   const navigatorMessage = () => {
+    if (LEVEL8_FREE_ROAM) return LEVEL8_NAVIGATOR.freeRoam
     if (won) return LEVEL8_NAVIGATOR.win
     if (navOverride.text && performance.now() < navOverride.until) return navOverride.text
     const sample = sampleWater(pos.x, pos.z, city.getWaterStage())
@@ -280,8 +287,10 @@ export function createLevel8Session(deps) {
   }
 
   const currentPrompt = () => {
+    if (LEVEL8_FREE_ROAM && !LEVEL8_SHOW_DIALOGUE) return ''
     if (timedPrompt.text && performance.now() < timedPrompt.until) return timedPrompt.text
     if (respawnMs > 0) return 'Washed back — last checkpoint…'
+    if (LEVEL8_FREE_ROAM) return people.canTalk(pos.x, pos.z) ? 'E — talk' : ''
     if (beats.carrying) return 'Carrying crate — take it to the spaza'
     const interact = interactPrompt(beats, pos.x, pos.z)
     if (interact) return interact
@@ -344,6 +353,7 @@ export function createLevel8Session(deps) {
       coins: tipsCollected,
       checkpointFlashAt,
       soakFlashAt,
+      level8FreeRoam: LEVEL8_FREE_ROAM,
     }))
   }
 
@@ -510,6 +520,13 @@ export function createLevel8Session(deps) {
   }
 
   const tryAction = () => {
+    if (LEVEL8_FREE_ROAM) {
+      // free roam: E talks to whoever is closest
+      if (!LEVEL8_SHOW_DIALOGUE) return
+      const said = people.talk(pos.x, pos.z)
+      if (said) showPrompt(said.text, 4500)
+      return
+    }
     if (tryReadTip()) return
     const result = tryInteract(beats, pos.x, pos.z)
     if (!result.kind) return
@@ -605,7 +622,8 @@ export function createLevel8Session(deps) {
       rainHeavy: false,
       checkpointFlashAt: 0,
       soakFlashAt: 0,
-      navigatorMessage: LEVEL8_NAVIGATOR.spawn,
+      level8FreeRoam: LEVEL8_FREE_ROAM,
+      navigatorMessage: LEVEL8_FREE_ROAM ? LEVEL8_NAVIGATOR.freeRoam : LEVEL8_NAVIGATOR.spawn,
       nextStreet: `${navStreetGuide(beats).street} · ${navStreetGuide(beats).turn}`,
       distanceToGoal: Math.round(
         Math.hypot(PLAYER_START.x - LEVEL8_ANCHORS.clinic.x, PLAYER_START.z - LEVEL8_ANCHORS.clinic.z)
@@ -621,6 +639,18 @@ export function createLevel8Session(deps) {
     fill.visible = on
     ambientLight.visible = on
     ambient.setActive(on)
+    township.setActive(on)
+    if (LEVEL8_FILMIC && renderer) {
+      if (on && savedToneMapping === null) {
+        savedToneMapping = { mapping: renderer.toneMapping, exposure: renderer.toneMappingExposure }
+        renderer.toneMapping = THREE.ACESFilmicToneMapping
+        renderer.toneMappingExposure = LEVEL8_EXPOSURE
+      } else if (!on && savedToneMapping !== null) {
+        renderer.toneMapping = savedToneMapping.mapping
+        renderer.toneMappingExposure = savedToneMapping.exposure
+        savedToneMapping = null
+      }
+    }
     if (on) {
       applyStormLook(stormLocked || rainLeft > 0)
       snapCamera = true
@@ -704,8 +734,8 @@ export function createLevel8Session(deps) {
     fill.intensity = lightningT > 0 ? 1.35 : 0.55
 
     city.update(dt)
-    billboards.update(dt)
-    people.update(dt)
+    people.update(dt, pos.x, pos.z)
+    township.update(dt, pos.x, pos.z)
     const t = performance.now() / 1000
     updateLevel8TipMeshes(tipMeshes, tipData, t)
     updateCollectibleInstances(coinMeshes, coinData, t)
@@ -774,8 +804,19 @@ export function createLevel8Session(deps) {
       pos.x = pushed.x
       pos.z = pushed.z
     }
+    if (township.isTruckTouching(pos.x, pos.z)) {
+      const clear = resolvePlayerCollision(pos.x, pos.z)
+      pos.x = clear.x
+      pos.z = clear.z
+      const now = performance.now()
+      if (now > truckWarnUntil) {
+        showPrompt('Eish! Mind the bread truck.', 1800)
+        truckWarnUntil = now + 4000
+      }
+    }
 
-    if (graceT <= 0) {
+    // Free roam: water only slows you down; nothing washes you back or ends the run.
+    if (graceT <= 0 && !LEVEL8_FREE_ROAM) {
       const wash = soak.tick(sample, dt)
       if (wash.soaking) {
         sprintingNow = false
@@ -785,12 +826,12 @@ export function createLevel8Session(deps) {
       }
     }
 
-    const coinPicked = collectLevel8CoinsNearPlayer(coinData, pos.x, pos.z)
+    const coinPicked = LEVEL8_FREE_ROAM ? 0 : collectLevel8CoinsNearPlayer(coinData, pos.x, pos.z)
     if (coinPicked > 0) {
       playCoinPickup(coinPicked)
       creditWalletRef?.current?.(coinPicked)
     }
-    const heartsPicked = collectLevel8HeartsNearPlayer(heartData, pos.x, pos.z)
+    const heartsPicked = LEVEL8_FREE_ROAM ? 0 : collectLevel8HeartsNearPlayer(heartData, pos.x, pos.z)
     if (heartsPicked > 0) {
       hearts += heartsPicked
       playCoinPickup(heartsPicked)
@@ -800,22 +841,33 @@ export function createLevel8Session(deps) {
     if (invulnT <= 0) {
       const taxiHit = people.hitMovingTaxi(pos.x, pos.z, 2.35)
       if (taxiHit) {
-        hp = Math.max(0, hp - LEVEL8_TAXI_DAMAGE)
+        // free roam: taxis just bump you clear, no damage
+        if (!LEVEL8_FREE_ROAM) {
+          hp = Math.max(0, hp - LEVEL8_TAXI_DAMAGE)
+          flashT = 0.4
+          playIncorrectBuzzer()
+        }
         invulnT = LEVEL8_INVULN_TIME
-        flashT = 0.4
-        playIncorrectBuzzer()
         const awayX = pos.x - taxiHit.x || (pos.x >= 0 ? 1 : -1)
         const awayZ = pos.z - taxiHit.z
         const len = Math.max(0.001, Math.hypot(awayX, awayZ))
         const pushed = resolvePlayerCollision(pos.x + (awayX / len) * 2.2, pos.z + (awayZ / len) * 1.1)
         pos.x = pushed.x
         pos.z = pushed.z
-        showPrompt(hp > 0 ? 'Taxi hit! Get off the road!' : LEVEL8_TAXI_FAIL_COPY)
+        showPrompt(
+          LEVEL8_FREE_ROAM ? 'Eish! Watch the taxi.' : hp > 0 ? 'Taxi hit! Get off the road!' : LEVEL8_TAXI_FAIL_COPY
+        )
         if (hp <= 0) {
           failRun('taxi')
           return
         }
       }
+    }
+
+    if (LEVEL8_FREE_ROAM) {
+      navArrow.update(pos, null, { visible: false, dt })
+      syncHud()
+      return
     }
 
     navArrow.update(pos, navTarget(beats), { dt })
@@ -854,7 +906,7 @@ export function createLevel8Session(deps) {
     people.dispose()
     decor.dispose()
     ambient.dispose()
-    billboards.dispose()
+    township.dispose()
     city.group.remove(tipMeshes.group)
     tipMeshes.dispose()
     city.group.remove(coinMeshes.group)

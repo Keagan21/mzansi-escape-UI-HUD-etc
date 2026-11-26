@@ -86,7 +86,9 @@ export function buildNextLevelSign(parent, opts) {
   frame.position.set(0, 3.55, 0)
   sign.add(frame)
 
-  const x = side * (4.2 + 0.5)
+  // Keep the whole sign outside the asphalt; ROAD_W is 8.2, so 6.3 sits
+  // beyond the shoulder instead of intruding into a traffic lane.
+  const x = side * 6.3
   sign.position.set(x, 0, localZ)
   sign.rotation.y = side < 0 ? Math.PI * 0.12 : -Math.PI * 0.12
 

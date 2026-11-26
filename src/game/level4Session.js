@@ -2,17 +2,10 @@
 
 import * as THREE from 'three'
 import {
-  BLOCK,
-  STREET_W,
   buildCapeTownCity,
   LEVEL4_ANCHORS,
   LEVEL4_WORLD_BOUND,
 } from './level4City.js'
-import {
-  buildBillboards,
-  LEVEL4_BILLBOARD_ADS,
-  spotsFromPlan,
-} from './level3Billboards.js'
 import {
   buildLevel4BottleData,
   collectLevel4BottlesNearPlayer,
@@ -97,27 +90,6 @@ export function createLevel4Session(deps) {
   void preloadPowerStation()
   void preloadVodacomBuilding()
   const city = buildCapeTownCity(scene)
-  const billboards = buildBillboards(
-    city.group,
-    spotsFromPlan(BLOCK, STREET_W, [
-      ['ns', 0, 0, 1],
-      ['ns', 0, -1, -1],
-      ['ew', 2, 0, 1],
-      ['ns', 2, -2, 1],
-      ['ew', -1, 2, -1],
-      ['ns', -2, -2, -1],
-      ['ew', -3, -2, 1],
-      ['ns', 3, -3, -1],
-      ['ew', -4, 2, 1],
-      ['ns', -4, 1, 1],
-      ['ew', 2, -3, -1],
-      ['ns', 1, 1, -1],
-      ['ew', 0, -2, 1],
-      ['ns', -1, -4, 1],
-    ]),
-    LEVEL4_BILLBOARD_ADS
-  )
-  city.colliders.push(...billboards.colliders)
   const bottleData = buildLevel4BottleData()
   const bottleMeshes = createLevel4BottleMeshes(bottleData)
   city.group.add(bottleMeshes.group)
@@ -787,7 +759,6 @@ export function createLevel4Session(deps) {
 
     valves.update(dt, puzzleView === 'valves' && !newlandsFixed)
     loadShed.update(dt)
-    billboards.update(dt)
     if (puzzleView === 'load' && !steenbrasFixed) {
       sun.intensity = loadShed.isPowerOn() ? 2.6 : 1.15
       ambient.intensity = loadShed.isPowerOn() ? 0.5 : 0.32
@@ -866,7 +837,6 @@ export function createLevel4Session(deps) {
     pipes.dispose()
     valves.dispose()
     loadShed.dispose()
-    billboards.dispose()
     tableMountain.dispose()
     city.dispose()
     scene.remove(sun.target)

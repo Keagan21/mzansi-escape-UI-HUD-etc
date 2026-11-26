@@ -9,10 +9,7 @@ export const LEVEL2_HAZARD_CARS = [
   {
     id: 'hilux',
     label: 'Toyota Hilux',
-    url: new URL(
-      '../../Characters/Level2Obstacles/Level2Cars/2022_toyota_hilux.glb',
-      import.meta.url
-    ).href,
+    url: '/optimizedAssets/2022_toyota_hilux.glb',
   },
   {
     id: 'polo',
@@ -65,26 +62,17 @@ export const LEVEL2_HAZARD_CARS = [
   {
     id: 'mercedes',
     label: 'Mercedes A45 AMG',
-    url: new URL(
-      '../../Characters/Level2Obstacles/Level2Cars/mercedes-benz_a45_amg_2018.glb',
-      import.meta.url
-    ).href,
+    url: '/optimizedAssets/mercedes-benz_a45_amg_2018.glb',
   },
   {
     id: 'urus',
     label: 'Lamborghini Urus',
-    url: new URL(
-      '../../Characters/Level2Obstacles/Level2Cars/urus_absoluttm.glb',
-      import.meta.url
-    ).href,
+    url: '/optimizedAssets/urus_absoluttm.glb',
   },
   {
     id: 'raptor',
     label: 'Ford F150 Raptor',
-    url: new URL(
-      '../../Characters/Level2Obstacles/Level2Cars/ford_f150_raptor.glb',
-      import.meta.url
-    ).href,
+    url: '/optimizedAssets/ford_f150_raptor.glb',
   },
 ]
 

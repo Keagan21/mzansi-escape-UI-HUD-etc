@@ -8,7 +8,14 @@ import {
   cloneBuildingTemplate,
   ensureBuildingsLoaded,
 } from '../BuildingFactory.js'
-import { LEVEL8_ANCHORS, LEVEL8_SHELL_SPOTS, LEVEL8_ENGEN_SPOTS, LEVEL8_KFC_SPOTS } from './level8City.js'
+import {
+  LEVEL8_ENGEN_SPOTS,
+  LEVEL8_KFC_SPOTS,
+  LEVEL8_LANDMARK_LOTS,
+  LEVEL8_SHELL_SPOTS,
+  LEVEL8_SHOW_FUEL_STATIONS,
+  LEVEL8_VENDOR_SPOTS,
+} from './level8City.js'
 import { disposeObject3D } from './threeDispose.js'
 
 const OPTIONAL_DIR = '/Level8Assets'
@@ -16,16 +23,7 @@ const SHELL_URL = `${OPTIONAL_DIR}/shell3D.glb`
 const ENGEN_URL = `${OPTIONAL_DIR}/engen3D.glb`
 const KFC_URL = `${OPTIONAL_DIR}/KFC3D.glb`
 
-/** Sidewalk stalls that do not sit on the yellow ridge. */
-const VENDOR_SPOTS = [
-  { x: 14, z: 102, ry: -Math.PI / 2, shop: 6, label: 'Spaza' },
-  { x: -14, z: 102, ry: Math.PI / 2, shop: 7, label: 'Tuck' },
-  { x: 14, z: 54, ry: -Math.PI / 2, shop: 0, label: 'Barber' },
-  { x: -14, z: 12, ry: Math.PI / 2, shop: 5, label: 'Muthi' },
-  { x: 14, z: -28, ry: -Math.PI / 2, shop: 2, label: 'Phones' },
-  { x: -14, z: -68, ry: Math.PI / 2, shop: 4, label: 'Internet' },
-  { x: 14, z: 78, ry: -Math.PI / 2, shop: 3, label: 'Shop' },
-]
+const VENDOR_SPOTS = LEVEL8_VENDOR_SPOTS
 
 const OPTIONAL_HOUSES = [
   { file: 'House1.glb', x: 22, z: 88, ry: -Math.PI / 2 },
@@ -44,10 +42,10 @@ const OPTIONAL_VENDORS = [
 ]
 
 const OPTIONAL_LANDMARKS = [
-  { file: 'Clinic.glb', x: LEVEL8_ANCHORS.clinic.x, z: LEVEL8_ANCHORS.clinic.z, ry: 0 },
-  { file: 'School.glb', x: LEVEL8_ANCHORS.school.x, z: LEVEL8_ANCHORS.school.z, ry: 0 },
-  { file: 'Spaza.glb', x: LEVEL8_ANCHORS.spaza.x, z: LEVEL8_ANCHORS.spaza.z, ry: 0 },
-  { file: 'Home.glb', x: LEVEL8_ANCHORS.home.x, z: LEVEL8_ANCHORS.home.z, ry: 0 },
+  { file: 'Clinic.glb', ...LEVEL8_LANDMARK_LOTS.clinic },
+  { file: 'School.glb', ...LEVEL8_LANDMARK_LOTS.school },
+  { file: 'Spaza.glb', ...LEVEL8_LANDMARK_LOTS.spaza },
+  { file: 'Home.glb', ...LEVEL8_LANDMARK_LOTS.home },
 ]
 
 function makeLoader() {
@@ -266,7 +264,9 @@ function placeBrandLots(group, colliders, spots, makeKit, namePrefix) {
     holder.name = `level8-${namePrefix}-${spot.id}`
     holder.position.set(spot.x, 0, spot.z)
     holder.rotation.y = spot.ry
-    holder.add(makeKit())
+    const proceduralKit = makeKit()
+    holder.userData.proceduralKit = proceduralKit
+    holder.add(proceduralKit)
     group.add(holder)
     colliders.push({ x: spot.x, z: spot.z, hw: 9, hd: 8, h: 6, active: true })
     return holder
@@ -285,7 +285,10 @@ function dressLots(loader, url, holders, cancelled, label) {
     }
     for (let i = 0; i < holders.length; i++) {
       if (cancelled()) return
-      holders[i].add(i === 0 ? template : template.clone(true))
+      const model = i === 0 ? template : template.clone(true)
+      holders[i].add(model)
+      const fallbackKit = holders[i].userData.proceduralKit
+      if (fallbackKit) fallbackKit.visible = false
     }
   })
 }
@@ -307,8 +310,13 @@ function tryLoad(loader, url) {
 /**
  * @param {THREE.Group} parent
  * @param {{ x: number, z: number, hw: number, hd: number, h: number, active?: boolean }[]} colliders
+ * @param {{ loadDetailedModels?: boolean, loadFuelStationModels?: boolean }} [options]
  */
-export function createLevel8Decor(parent, colliders) {
+export function createLevel8Decor(
+  parent,
+  colliders,
+  { loadDetailedModels = true, loadFuelStationModels = loadDetailedModels } = {}
+) {
   const group = new THREE.Group()
   group.name = 'level8-decor'
   parent.add(group)
@@ -324,12 +332,14 @@ export function createLevel8Decor(parent, colliders) {
     colliders.push({ x: spot.x, z: spot.z, hw: 2.4, hd: 1.6, h: 4.5, active: true })
   }
 
-  void ensureBuildingsLoaded()
-    .then(() => {
-      if (cancelled || !areBuildingsReady()) return
-      for (const spot of VENDOR_SPOTS) placeShop(spot)
-    })
-    .catch(() => {})
+  if (loadDetailedModels && VENDOR_SPOTS.length) {
+    void ensureBuildingsLoaded()
+      .then(() => {
+        if (cancelled || !areBuildingsReady()) return
+        for (const spot of VENDOR_SPOTS) placeShop(spot)
+      })
+      .catch(() => {})
+  }
 
   const placeOptional = async (list, maxAxis) => {
     for (const spot of list) {
@@ -355,17 +365,23 @@ export function createLevel8Decor(parent, colliders) {
     }
   }
 
-  void placeOptional(OPTIONAL_HOUSES, 9)
-  void placeOptional(OPTIONAL_VENDORS, 3.4)
-  void placeOptional(OPTIONAL_LANDMARKS, 14)
+  if (loadDetailedModels) {
+    void placeOptional(OPTIONAL_HOUSES, 9)
+    void placeOptional(OPTIONAL_VENDORS, 3.4)
+    void placeOptional(OPTIONAL_LANDMARKS, 14)
+  }
 
   const shellHolders = placeBrandLots(group, colliders, LEVEL8_SHELL_SPOTS, makeShellGarage, 'shell')
   const engenHolders = placeBrandLots(group, colliders, LEVEL8_ENGEN_SPOTS, makeEngenGarage, 'engen')
   const kfcHolders = placeBrandLots(group, colliders, LEVEL8_KFC_SPOTS, makeKfcStore, 'kfc')
   const isCancelled = () => cancelled
-  dressLots(loader, SHELL_URL, shellHolders, isCancelled, 'shell3D.glb')
-  dressLots(loader, ENGEN_URL, engenHolders, isCancelled, 'engen3D.glb')
-  dressLots(loader, KFC_URL, kfcHolders, isCancelled, 'KFC3D.glb')
+  if (loadFuelStationModels && LEVEL8_SHOW_FUEL_STATIONS) {
+    dressLots(loader, SHELL_URL, shellHolders, isCancelled, 'shell3D.glb')
+    dressLots(loader, ENGEN_URL, engenHolders, isCancelled, 'engen3D.glb')
+  }
+  if (loadDetailedModels && kfcHolders.length) {
+    dressLots(loader, KFC_URL, kfcHolders, isCancelled, 'KFC3D.glb')
+  }
 
   return {
     group,

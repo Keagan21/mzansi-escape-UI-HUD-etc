@@ -50,13 +50,15 @@
 body {
   margin: 0;
   overflow: hidden;
+  overscroll-behavior: none;
 }
 
 #root {
-  min-height: 100svh;
+  min-height: 100dvh;
   width: 100%;
   margin: 0;
   box-sizing: border-box;
+  overflow: hidden;
 }
 
 /* Enhanced HP Bar Styles */
@@ -334,6 +336,141 @@ body {
   font-size: 13px;
   font-weight: 600;
   line-height: 1.35;
+}
+
+.level3-compass {
+  position: fixed;
+  top: max(14px, env(safe-area-inset-top));
+  right: max(14px, env(safe-area-inset-right));
+  z-index: 999;
+  width: 68px;
+  height: 68px;
+  box-sizing: border-box;
+  border: 1px solid rgba(255, 255, 255, 0.48);
+  border-radius: 50%;
+  background: rgba(8, 14, 22, 0.78);
+  box-shadow: 0 3px 14px rgba(0, 0, 0, 0.55);
+  color: rgba(255, 255, 255, 0.76);
+  font: 700 10px/1 system-ui, sans-serif;
+  pointer-events: none;
+  text-shadow: 0 1px 3px #000;
+}
+
+.level3-compass__north,
+.level3-compass__east,
+.level3-compass__south,
+.level3-compass__west {
+  position: absolute;
+}
+
+.level3-compass__north {
+  top: 5px;
+  left: 50%;
+  transform: translateX(-50%);
+  color: #ff8c7c;
+}
+
+.level3-compass__east {
+  top: 50%;
+  right: 6px;
+  transform: translateY(-50%);
+}
+
+.level3-compass__south {
+  bottom: 5px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.level3-compass__west {
+  top: 50%;
+  left: 6px;
+  transform: translateY(-50%);
+}
+
+.level3-compass__needle {
+  position: absolute;
+  top: 17px;
+  left: 50%;
+  width: 3px;
+  height: 28px;
+  margin-left: -1.5px;
+  transform-origin: 50% 17px;
+  border-radius: 3px;
+  background: linear-gradient(to bottom, #72f6b2 0 50%, rgba(255, 255, 255, 0.38) 50%);
+  filter: drop-shadow(0 0 4px rgba(114, 246, 178, 0.72));
+}
+
+.level3-compass__center {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 6px;
+  height: 6px;
+  transform: translate(-50%, -50%);
+  border: 1px solid #fff;
+  border-radius: 50%;
+  background: #15241d;
+}
+
+@media (pointer: coarse), (max-width: 700px) {
+  .game-hud-health {
+    top: max(12px, env(safe-area-inset-top));
+    width: min(42vw, 190px);
+  }
+
+  .game-hud-health__track {
+    width: 100%;
+    max-width: 190px;
+  }
+
+  .level3-objective {
+    top: max(64px, calc(env(safe-area-inset-top) + 58px));
+    left: max(12px, env(safe-area-inset-left));
+    width: min(66vw, 28rem);
+    box-sizing: border-box;
+    padding: 8px 10px;
+    transform: none;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 10px;
+    background: rgba(8, 14, 22, 0.76);
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+
+  .level3-objective__title {
+    font-size: 15px;
+  }
+
+  .level3-objective__sub,
+  .level3-objective__coins {
+    font-size: 12px;
+    line-height: 1.35;
+  }
+
+  .level3-objective__distance,
+  .level3-objective__coins-value {
+    font-size: 13px;
+  }
+
+  .level3-objective__fare-hint {
+    margin-top: 6px;
+    padding: 6px 8px;
+    font-size: 11px;
+  }
+
+  .level3-compass {
+    top: max(12px, env(safe-area-inset-top));
+    right: max(12px, env(safe-area-inset-right));
+    width: 58px;
+    height: 58px;
+  }
+
+  .level3-compass__needle {
+    top: 14px;
+    height: 24px;
+    transform-origin: 50% 15px;
+  }
 }
 
 /* Level 5 — EskomSePush navigator + vitals */

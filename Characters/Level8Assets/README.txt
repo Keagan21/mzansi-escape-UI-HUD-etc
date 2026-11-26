@@ -1,23 +1,40 @@
-# Level 8 assets
+# Level 8 drop-in 3D models
 
-You can drop GLBs in **either**:
+Put GLB files here. Vite serves this folder at `/Level8Assets/`. The level keeps procedural houses if a file is missing.
 
-- `collab/public/Level8Assets/` (recommended — the game loads them at `/Level8Assets/File.glb` without a rebuild import)
-- this folder (for your own copies)
+## Houses (optional)
 
-The level already uses:
+| File | Suggested use |
+| --- | --- |
+| `House1.glb` … `House6.glb` | Extra township houses on the sidewalks |
+| `Clinic.glb` | Soweto clinic |
+| `School.glb` | Primary school |
+| `Spaza.glb` | Spaza landmark |
+| `Home.glb` | Family house |
 
-- `shell3D.glb`, `engen3D.glb`, `KFC3D.glb` (copied to public/Level8Assets)
-- Level 1 taxi GLB (parked on the curb + moving on named streets)
-- Level 2 cars and playable characters
-- Corridor shops as street vendors
+## Street vendors (optional)
 
-Named streets: Vilakazi Ridge, Chris Hani Drive, Clinic Road, School Road, Spaza Lane.
+| File | Suggested use |
+| --- | --- |
+| `Vendor1.glb` | Stall / table |
+| `Vendor2.glb` | Stall / table |
+| `StreetVendor.glb` | Vendor person or stall |
+| `VendorCart.glb` | Fruit / vetkoek cart |
 
-## Optional files (public/Level8Assets)
+The game already plants corridor shops along the ridge sidewalks.
 
-House1–6.glb, Clinic.glb, School.glb, Spaza.glb, Home.glb, Vendor1.glb, Vendor2.glb, StreetVendor.glb, VendorCart.glb
+Brand lots: `shell3D.glb`, `engen3D.glb`, `KFC3D.glb` in this folder.
+Named streets: Vilakazi Ridge (main), Clinic Road (east), School Road (west), Spaza Lane (east), Chris Hani Drive (west, KFC).
 
-## Ambient audio
+## Township life (level8Township.js)
 
-`collab/public/game audio/level8/` — rain.mp3, crowd.mp3, kids-laugh.mp3, voices.mp3, splash.mp3
+| File | Use |
+| --- | --- |
+| `SpazaContainer.glb` | Container spaza, placed 3 times |
+| `Tavern.glb` | Face-brick tavern on Clinic Road |
+| `BreadTruck.glb` | Delivery truck on Spaza Lane (wheels named "Wheel*", optional "DoorOpen" action) |
+| `BreadCrate.glb` | Crates the truck drops at the spaza door |
+| `Dog.glb` | Rigged dog with Idle / Walk / Bark / Lie actions |
+
+Model in metres, front facing Blender -Y. Full guide: docs/level8-blender-guide.md
+Optional sounds in public/game audio/level8/: dog-bark.mp3, tavern-music.mp3

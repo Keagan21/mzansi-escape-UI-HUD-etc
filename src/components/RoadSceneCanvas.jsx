@@ -6,7 +6,7 @@ export function RoadSceneCanvas({ containerRef }) {
       className="road-scene"
       ref={containerRef}
       role="application"
-      aria-label="Mzansi Escape: 3D road, click for keyboard"
+      aria-label="RZA: 3D road, click for keyboard"
     />
   )
 }

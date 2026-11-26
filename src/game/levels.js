@@ -183,13 +183,13 @@ export const LEVEL_6 = {
 /** @type {LevelConfig} */
 export const LEVEL_7 = {
   id: 7,
-  label: 'Level 7',
+  label: 'Coming soon',
   playerKind: 'runner',
   hazardKind: 'none',
   jumpEnabled: false,
   rollEnabled: false,
   potholesEnabled: false,
-  scoreLabel: 'Coming soon',
+  scoreLabel: 'Time',
   hazardPastLabel: 'Coming soon',
 }
 
